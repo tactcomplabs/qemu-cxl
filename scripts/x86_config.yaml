@@ -3,27 +3,31 @@
 # Edit this file to tune the VM without touching the build script.
 
 machine:
-  type: q35                  # Chipset model. q35 = modern PCIe; pc = legacy i440fx
-  accel: tcg                 # tcg (software, cross-platform) | kvm (Linux only, near-native)
-  tb_size: 512               # TCG translation block cache size in MB (ignored when accel=kvm)
+  type: q35 # Chipset model. q35 = modern PCIe; pc = legacy i440fx
+  accel: tcg # tcg (software, cross-platform) | kvm (Linux only, near-native)
+  tb_size: 512 # TCG translation block cache size in MB (ignored when accel=kvm)
 
 cpu:
-  model: qemu64              # qemu64 = safe generic x86-64; use 'host' only with kvm
+  model: qemu64 # qemu64 = safe generic x86-64; use 'host' only with kvm
 
 memory:
-  ram: 2G                    # Guest RAM. Increase if workloads require it.
+  ram: 2G # Guest RAM. Increase if workloads require it.
 
 smp:
-  cpus: 2                    # Virtual CPU count
+  cpus: 2 # Virtual CPU count
 
 network:
-  device: virtio-net-pci     # NIC model. virtio is fastest for Linux guests.
-  backend: user              # user = NAT (no root needed); tap = bridged (needs root)
-  host_port: 2222            # Host port forwarded to guest SSH (port 22)
+  device: virtio-net-pci # NIC model. virtio is fastest for Linux guests.
+  backend: user # user = NAT (no root needed); tap = bridged (needs root)
+  host_port: 2222 # Host port forwarded to guest SSH (port 22)
 
 disk:
-  format: qcow2              # qcow2 = sparse, snapshotable; raw = faster but no snapshots
-  if: virtio                 # virtio = paravirtual (fast); ide = legacy
+  format: qcow2 # qcow2 = sparse, snapshotable; raw = faster but no snapshots
+  if: virtio # virtio = paravirtual (fast); ide = legacy
+
+login:
+  username: ubuntu
+  password: password
 
 display:
-  nographic: true            # true = serial console only (headless); false = opens a window
+  nographic: true # true = serial console only (headless); false = opens a window

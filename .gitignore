@@ -56,3 +56,7 @@ dkms.conf
 
 # Editor metadata
 .vscode
+
+# If QEMU is built in-tree, ignore build directories
+qemu
+images

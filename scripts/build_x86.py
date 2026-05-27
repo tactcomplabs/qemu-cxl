@@ -98,7 +98,6 @@ def build_qemu_from_src(qemu_src_dir: Path, prefix_dir: Path, export_compile_com
             build_cmds[1] = ['bear', '--'] + build_cmds[1]
 
     for cmd in build_cmds:
-        log(f"Executing build command: {' '.join(cmd)}")
         run_subprocess(cmd)
 
     log(f'Installed QEMU to {prefix_dir}. Consider adding this to your PATH with:\n\texport PATH={prefix_dir}/bin:$PATH')
@@ -142,7 +141,7 @@ def download_image(workdir: Path, disk_size: int):
     _download_with_progress(url, dest)
 
     # Resize disk to prescribed size using qemu-img
-    run_subprocess(['qemu-img', 'resize', dest, f'{disk_size}G'])
+    run_subprocess(['qemu-img', 'resize', str(dest), f'{disk_size}G'])
     log(f'Image resized to {disk_size} GB')
     return dest
 
@@ -161,24 +160,22 @@ def create_seed_image(cfg: dict, workdir: Path):
     user, pwd = login_info.get(
         'user', 'ubuntu'), login_info.get('password', 'password')
 
-    CLOUD_USER_DATA = f"""\
-    #cloud-config
-    users:
-    - name: {user}
-        sudo: ALL=(ALL) NOPASSWD:ALL
-        shell: /bin/bash
-        lock_passwd: false
-    chpasswd:
-    list: |
-        {user}:{pwd}
-    expire: false
-    ssh_pwauth: true
-    """
-
-    CLOUD_META_DATA = """\
-    instance-id: qemu-x86-01
-    local-hostname: ubuntu-x86
-    """
+    CLOUD_USER_DATA = f"""#cloud-config
+users:
+  - name: {user}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: sudo
+    shell: /bin/bash
+    lock_passwd: false
+chpasswd:
+  list: |
+    {user}:{pwd}
+  expire: False
+ssh_pwauth: True
+"""
+    CLOUD_META_DATA = """instance-id: qemu-x86-01
+local-hostname: ubuntu-x86
+"""
 
     # Write user-data and meta-data to temp files
     with tempfile.TemporaryDirectory() as tmp:
@@ -229,7 +226,7 @@ def _create_seed_macos(seed: Path, user_data: Path, meta_data: Path):
                 mount_point = line.strip().split()[-1]
                 log(f'Temporarily mounted drive to location: {mount_point}')
                 break
-        if not mount_point:
+        if mount_point is None:
             error("Could not determine hdiutil mount point.")
 
         shutil.copy(user_data, Path(mount_point) / "user-data")
