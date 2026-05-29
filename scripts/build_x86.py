@@ -292,12 +292,10 @@ def build_qemu_command(cfg: dict, image: Path, seed: Path):
     machine_val = m.get("type", "q35")
     if accel == "tcg":
         accel_args = [f"-accel tcg,tb-size={tb_size}"]
-    elif accel == 'kvm':
-        if platform.system() != 'Linux':
-            error('KVM accelerator can only be used on Linux hosts')
-        accel_args = []
     else:
-        accel_args = []
+        if accel == 'kvm' and platform.system() != 'Linux':
+            error('KVM accelerator can only be used on Linux hosts')
+        accel_args = [f'-accel {accel}']
 
     host_port = net.get("host_port", 2222)
     net_id = "net0"

@@ -60,3 +60,6 @@ dkms.conf
 # If QEMU is built in-tree, ignore build directories
 qemu
 images
+
+# Python .venv
+.venv
