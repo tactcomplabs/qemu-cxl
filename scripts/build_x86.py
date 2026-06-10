@@ -140,6 +140,19 @@ def download_image(workdir: Path, disk_size: int):
     log(f"  Source: {url}")
     _download_with_progress(url, dest)
 
+    # We want to make sure our OS image is in QCOW2 format
+    # This is the default format for images downloaded off of UBUNTU_BASE_URL
+    # If this changes (e.g. to raw .img), this will likely break the disk drivers
+    res = subprocess.run(['file', str(dest)], capture_output=True, text=True, check=True)
+    if 'qcow' not in res.stdout.lower():
+        # Can't convert in place, create a tmp file and overwrite original img
+        log('Downloaded images is not in QCOW2 format, converting')
+        converted_img = dest.with_suffix('.qcow2')
+        run_subprocess(['qemu-img', 'convert', '-O', 'qcow2', str(dest), str(converted_img)])
+        dest.unlink(missing_ok=True)
+        converted_img.replace(dest)
+        converted_img.unlink(missing_ok=True)
+
     # Resize disk to prescribed size using qemu-img
     run_subprocess(['qemu-img', 'resize', str(dest), f'{disk_size}G'])
     log(f'Image resized to {disk_size} GB')
