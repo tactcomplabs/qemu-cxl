@@ -1,6 +1,8 @@
 # Prerequisites
 *.d
 
+/type2_repro/l1/drives
+
 # Object files
 *.o
 *.ko
