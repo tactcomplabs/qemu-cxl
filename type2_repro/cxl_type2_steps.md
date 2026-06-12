@@ -48,11 +48,12 @@ sudo apt update && \
 
 ### Kernel Configuration
 ```
-make defconfig
-make menuconfig
+make defconfig   # should produce a functional .config file
+make menuconfig  # once the menu opens, load the generated .config file
 ```
 Apply the following changes:
 Device Drivers -> PCI Support -> CXL Devices Support -> Y (also include all submenu options)
+Don't forget to save the configuration to `.config` before you exit!
 After, I see this for egrep "CXL":
 ```
 ubuntu@ubuntu-x86:~/vfio-cxl-l1-kernel-rfc-v2$ egrep "CXL" ./.config
