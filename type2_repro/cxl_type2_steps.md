@@ -1,6 +1,62 @@
 # CXL Type-2 QEMU Testing Reproduction Guide
 
-## VM Setup
+### Notes on Colby's guide
+- Following Colby's guide. Some caveats or missed steps below
+- I just used Colby's config. Couldn't reproduce it with the steps listed
+- After `qemu-nbd` and `mount`, need to run `sudo growpart /dev/nbd0 1` and `sudo resize2fs /dev/nbd0p1`
+to expand the room for the modules to be installed there
+- `sudo apt update` before installing L1 prereqs
+- Also edited `/etc/default/grub` to include `vfio_iommu_type1.allow_unsafe_interrupts=1` in `GRUB_CMDLINE_LINUX_DEFAULT` before 
+`sudo grub-update`, restarting L1 to update memlock limit
+- Resizing L1 disk to 48G to leave some more room for L2 disk and stuff. L2 disk was set to 18G
+- Had to run `sudo modprobe nbd` on L1 to be able to mount L2 disk for module install
+- Also had to run `sudo apt-get update` and `sudo apt-get install libslirp-dev` before booting L2 guest
+- L1 invocation:
+```
+<qemu_host_dir>/build/qemu-system-x86_64 \
+  -machine q35,cxl=on \
+  -m 8G,maxmem=16G \
+  -smp 8 \
+  -cpu host \
+  -accel kvm,kernel-irqchip=split \
+  -kernel $KERNEL_IMAGE \
+  -append "root=/dev/vda1 console=ttyS0 intel_iommu=on iommu=pt kvm-intel.nested=1" \
+  -drive id=disk0,file=$L1_IMAGE,if=none \
+  -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
+  -object memory-backend-ram,id=cxl-mem0,share=on,size=256M \
+  -object memory-backend-ram,id=cxl-lsa0,size=1M \
+  -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
+  -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
+  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0 \
+  -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
+  -device virtio-net-pci,netdev=net0,bus=pcie.0 \
+  -netdev user,id=net0,hostfwd=tcp::<port_number>-:22 \
+  -device intel-iommu,intremap=on,caching-mode=on \
+  -nographic
+```
+- L2 invocation:
+```
+qemu-system-x86_64 \
+-enable-kvm \
+-machine q35,cxl=on \
+-m 4G \
+-smp 4 \
+-cpu host \
+-kernel /home/ubuntu/linux-l2/arch/x86/boot/bzImage \
+-append "root=/dev/vda1 console=ttyS0" \
+-device pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1 \
+-device cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2 \
+-device vfio-pci,bus=root_port13,host=0000:35:00.0 \
+-device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
+-drive id=disk0,file=/home/ubuntu/l2-disk.qcow2,if=none \
+-netdev user,id=net0 \
+-M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
+-drive file=/home/ubuntu/cidata.iso,media=cdrom,if=none,id=cdrom0 \
+-device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
+-nographic
+```
+
+### Earlier Steps that Didn't Work (just in case)
 Note: using Ubuntu 24.04 image following Colby setup, except with custom qemu build on the host
 - Starting script: note that I've been building the kernel without any cxl devices attached
 ```
