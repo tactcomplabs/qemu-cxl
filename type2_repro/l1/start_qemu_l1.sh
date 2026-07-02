@@ -1,17 +1,6 @@
 #!/bin/bash
 
 set -e
-
-if [[ $EUID > 0 ]]; then
-  echo "Must run as root to use kvm (?)"
-  exit
-fi
-
-#if [[ $EUID = 0 ]]; then
-#  LOCAL_HOME="/home/dfox"
-#  LOCAL_WORK=$LOCAL_HOME/qemu-cxl/type2_repro/l1/
-#fi
-
 REPO_ROOT=$(git rev-parse --show-toplevel)
 
 QEMU_BUILD_DIR=$REPO_ROOT/../cxl-qemu-host/build

@@ -55,6 +55,14 @@ qemu-system-x86_64 \
 -device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
 -nographic
 ```
+- In L2 kernel config, applied the following on top of Zhi's `config.l2`:
+```
+scripts/config --enable CONFIG_DM_MULTIPATH
+scripts/config --enable CONFIG_NLS_ISO8859_1
+```
+- Note that I had to boot L2 without custom kernel (and without some cxl options that gave errors)
+to login properly, then shutdown and reapply custom kernel and cxl switches.
+- After this, `cxl list` fails but `dmesg` shows the `cxl-accel` output shown in the demo video
 
 ### Earlier Steps that Didn't Work (just in case)
 Note: using Ubuntu 24.04 image following Colby setup, except with custom qemu build on the host
