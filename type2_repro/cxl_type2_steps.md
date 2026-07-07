@@ -62,7 +62,138 @@ scripts/config --enable CONFIG_NLS_ISO8859_1
 ```
 - Note that I had to boot L2 without custom kernel (and without some cxl options that gave errors)
 to login properly, then shutdown and reapply custom kernel and cxl switches.
-- After this, `cxl list` fails but `dmesg` shows the `cxl-accel` output shown in the demo video
+- After this, `dmesg` shows the `cxl-accel` output shown in the demo video but I see the following on L2:
+```
+$ sudo lspci -s 0d:00.0 -vvv
+0d:00.0 Memory controller [0503]: Intel Corporation Device 0d94 (rev 01) (prog-if 10)
+	Subsystem: Red Hat, Inc. Device 1100
+	Physical Slot: 2
+	Control: I/O+ Mem+ BusMaster- SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR+ FastB2B- DisINTx-
+	Status: Cap+ 66MHz- UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Region 0: Memory at fe800000 (64-bit, non-prefetchable) [size=64K]
+	Region 2: Memory at fe810000 (64-bit, non-prefetchable) [size=4K]
+	Region 4: Memory at fe811000 (32-bit, non-prefetchable) [size=4K]
+	Capabilities: [40] MSI-X: Enable- Count=6 Masked-
+		Vector table: BAR=4 offset=00000000
+		PBA: BAR=4 offset=00000800
+	Capabilities: [80] Express (v2) Endpoint, MSI 00
+		DevCap:	MaxPayload 128 bytes, PhantFunc 0, Latency L0s <64ns, L1 <1us
+			ExtTag- AttnBtn- AttnInd- PwrInd- RBE+ FLReset- SlotPowerLimit 0W
+		DevCtl:	CorrErr+ NonFatalErr+ FatalErr+ UnsupReq+
+			RlxdOrd- ExtTag- PhantFunc- AuxPwr- NoSnoop-
+			MaxPayload 128 bytes, MaxReadReq 128 bytes
+		DevSta:	CorrErr- NonFatalErr- FatalErr- UnsupReq- AuxPwr- TransPend-
+		LnkCap:	Port #0, Speed 2.5GT/s, Width x1, ASPM L0s, Exit Latency L0s <64ns
+			ClockPM- Surprise- LLActRep- BwNot- ASPMOptComp-
+		LnkCtl:	ASPM Disabled; RCB 64 bytes, Disabled- CommClk-
+			ExtSynch- ClockPM- AutWidDis- BWInt- AutBWInt-
+		LnkSta:	Speed 2.5GT/s, Width x1
+			TrErr- Train- SlotClk- DLActive- BWMgmt- ABWMgmt-
+		DevCap2: Completion Timeout: Not Supported, TimeoutDis- NROPrPrP- LTR-
+			 10BitTagComp- 10BitTagReq- OBFF Not Supported, ExtFmt+ EETLPPrefix+, MaxEETLPPrefixes 4
+			 EmergencyPowerReduction Not Supported, EmergencyPowerReductionInit-
+			 FRS- TPHComp- ExtTPHComp-
+			 AtomicOpsCap: 32bit- 64bit- 128bitCAS-
+		DevCtl2: Completion Timeout: 50us to 50ms, TimeoutDis- LTR- 10BitTagReq- OBFF Disabled,
+			 AtomicOpsCtl: ReqEn-
+		LnkCtl2: Target Link Speed: 2.5GT/s, EnterCompliance- SpeedDis-
+			 Transmit Margin: Normal Operating Range, EnterModifiedCompliance- ComplianceSOS-
+			 Compliance Preset/De-emphasis: -6dB de-emphasis, 0dB preshoot
+		LnkSta2: Current De-emphasis Level: -6dB, EqualizationComplete- EqualizationPhase1-
+			 EqualizationPhase2- EqualizationPhase3- LinkEqualizationRequest-
+			 Retimer- 2Retimers- CrosslinkRes: unsupported
+	Capabilities: [100 v1] Designated Vendor-Specific: Vendor=1e98 ID=0000 Rev=1 Len=56: CXL
+		CXLCap:	Cache- IO+ Mem+ Mem HW Init+ HDMCount 1 Viral-
+		CXLCtl:	Cache- IO+ Mem+ Cache SF Cov 0 Cache SF Gran 0 Cache Clean- Viral-
+		CXLSta:	Viral-
+		CXLSta2:	ResetComplete+ ResetError- PMComplete-
+		Cache Size Not Reported
+		Range1: 0000000000000000-000000000fffffff
+			Valid+ Active+ Type=CDAT Class=CDAT interleave=0 timeout=1s
+		Range2: 0000000000000000-ffffffffffffffff
+			Valid- Active- Type=Volatile Class=DRAM interleave=0 timeout=1s
+	Capabilities: [138 v1] Designated Vendor-Specific: Vendor=1e98 ID=0008 Rev=0 Len=36: CXL
+		Block1: BIR: bar0, ID: component registers, offset: 0000000000000000
+		Block2: BIR: bar2, ID: CXL device registers, offset: 0000000000000000
+	Capabilities: [15c v1] Designated Vendor-Specific: Vendor=1e98 ID=0005 Rev=0 Len=16: CXL
+		GPF Phase 2 Duration: 3s
+		GPF Phase 2 Power: 51mW
+	Capabilities: [16c v1] Designated Vendor-Specific: Vendor=1e98 ID=0007 Rev=1 Len=20: CXL
+		FBCap:	Cache- IO+ Mem+ 68BFlit+ MltLogDev-
+		FBCtl:	Cache- IO+ Mem- SynHdrByp- DrftBuf- 68BFlit- MltLogDev- RCD- Retimer1- Retimer2-
+		FBSta:	Cache- IO+ Mem+ SynHdrByp- DrftBuf- 68BFlit+ MltLogDev-
+		FBModTS:	Received FB Data: 0000ef
+	Capabilities: [190 v1] Data Object Exchange
+		DOECap: IntSup+
+			Interrupt Message Number 000
+		DOECtl: IntEn-
+		DOESta: Busy- IntSta- Error- ObjectReady-
+	Capabilities: [200 v2] Advanced Error Reporting
+		UESta:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP- ECRC- UnsupReq- ACSViol-
+		UEMsk:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP- ECRC- UnsupReq- ACSViol-
+		UESvrt:	DLP+ SDES+ TLP- FCP+ CmpltTO- CmpltAbrt- UnxCmplt- RxOF+ MalfTLP+ ECRC- UnsupReq- ACSViol-
+		CESta:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr-
+		CEMsk:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr+
+		AERCap:	First Error Pointer: 00, ECRCGenCap+ ECRCGenEn- ECRCChkCap+ ECRCChkEn-
+			MultHdrRecCap- MultHdrRecEn- TLPPfxPres- HdrLogCap-
+		HeaderLog: 00000000 00000000 00000000 00000000
+	Kernel driver in use: cxl-accel
+	Kernel modules: accel
+
+$ cxl list
+libcxl: __sysfs_device_parse: mem0: add_dev() failed
+[
+  {
+    "region":"region0",
+    "resource":6710886400,
+    "size":268435456,
+    "type":"ram",
+    "interleave_ways":1,
+    "interleave_granularity":256,
+    "decode_state":"commit"
+  }
+]
+```
+
+### Repeating with Newer Implementations
+- The other steps appeared to work (CXL devices are visible), but they are outdated implementations and 
+there is still a `mem0` error that hasn't been addressed
+- Use newer nvidia repos for qemu build and kernel build (not sure if there are differences, rfcv2 had two different qemu branches and kernels)
+- Config changes:
+```
+$ grep -i "cxl" .config
+CONFIG_PCI_CXL=y
+CONFIG_CXL_BUS=y
+CONFIG_CXL_PCI=y
+# CONFIG_CXL_MEM_RAW_COMMANDS is not set
+CONFIG_CXL_ACPI=y
+CONFIG_CXL_MEM=y
+# CONFIG_CXL_FEATURES is not set
+CONFIG_CXL_PORT=y
+CONFIG_CXL_SUSPEND=y
+CONFIG_CXL_REGION=y
+# CONFIG_CXL_REGION_INVALIDATION_TEST is not set
+CONFIG_VFIO_CXL_CORE=y
+# CONFIG_CXL_PMU is not set
+
+$ grep -i "vfio" .config
+CONFIG_VFIO=y
+CONFIG_VFIO_GROUP=y
+CONFIG_VFIO_CONTAINER=y
+CONFIG_VFIO_IOMMU_TYPE1=y
+# CONFIG_VFIO_NOIOMMU is not set
+CONFIG_VFIO_VIRQFD=y
+# CONFIG_VFIO_DEBUGFS is not set
+# VFIO support for PCI devices
+CONFIG_VFIO_PCI_CORE=y
+CONFIG_VFIO_PCI_INTX=y
+CONFIG_VFIO_PCI=y
+# CONFIG_VFIO_PCI_VGA is not set
+CONFIG_VFIO_PCI_IGD=y
+# CONFIG_VIRTIO_VFIO_PCI is not set
+CONFIG_VFIO_CXL_CORE=y
+# end of VFIO support for PCI devices
+```
 
 ### Earlier Steps that Didn't Work (just in case)
 Note: using Ubuntu 24.04 image following Colby setup, except with custom qemu build on the host
