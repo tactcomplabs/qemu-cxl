@@ -10,6 +10,20 @@ CI_DATA_IMAGE=$REPO_ROOT/type2_repro/l1/drives/cidata.iso
 KERNEL_IMAGE=$REPO_ROOT/../kernel-l1/arch/x86_64/boot/bzImage
 N_CPUS=8 # originally 32, but might be a lot on the shared system...
 
+# Play nice with host ports
+HOST_PORT=2023
+case "$USER" in
+	"dfox")
+		HOST_PORT=2024
+		;;
+	"cendres")
+		HOST_PORT=2025
+		;;
+	"ckeller")
+		HOST_PORT=2026
+		;;
+esac
+
 #  -append "root=/dev/vda1 console=ttyS0 intel_iommu=on iommu=pt kvm-intel.nested=1" \
 # Colby's invocation (modified slightly for variables)
 $QEMU_X86_64_BIN \
@@ -30,6 +44,6 @@ $QEMU_X86_64_BIN \
   -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0 \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
-  -netdev user,id=net0,hostfwd=tcp::2024-:22 \
+  -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
   -drive file=$CI_DATA_IMAGE,media=cdrom,if=none,id=cdrom0 \
   -device virtio-blk-pci,drive=cdrom0,bus=pcie.0
