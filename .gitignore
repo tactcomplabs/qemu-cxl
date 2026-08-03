@@ -63,5 +63,7 @@ dkms.conf
 qemu
 images
 
+*/build
+
 # Python .venv
 .venv
