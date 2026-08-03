@@ -8,14 +8,16 @@
 #include <unistd.h>
 #include <linux/vm_sockets.h>
 #include <sys/socket.h>
+#include <poll.h>
 
 /* CID for host and device, defined in QEMU VM invocation */
-#define HOST_CID   3
-#define DEVICE_CID 4
+#define HOST_CID       2
+#define CXL_HOST_CID   3
+#define CXL_DEVICE_CID 4
 
 /* Ports reserved for D2H and H2D servers */
-#define D2H_SERVER_PORT 1234
-#define H2D_SERVER_PORT 5678
+#define CXL_HOST_PORT 1234
+#define CXL_DEVICE_PORT 5678
 
 /* Cache dimensions 
  * Both device and host have identical caches
@@ -143,6 +145,8 @@ static int vsock_connect(unsigned cid, unsigned port) {
         .svm_port   = port,
     };
 
+    printf("Connecting to CID %u on port %u\n", cid, port);
+
     for (int i = 1; i <= CONN_MAX_ATTEMPTS; i++) {
         int fd = socket(AF_VSOCK, SOCK_STREAM, 0);
         if (fd < 0) {
@@ -181,10 +185,10 @@ static int vsock_connect(unsigned cid, unsigned port) {
 /*
  * Open a vsock server socket, bind, and listen
  * Returns the listening fd on success, -1 on failure
- * Caller must call accept() on the returned fd
+ * Caller must call await_message() on the returned fd
  */
 static int vsock_listen(unsigned port) {
-    int fd = socket(AF_VSOCK, SOCK_STREAM, 0);
+    int fd = socket(AF_VSOCK, SOCK_STREAM | SOCK_NONBLOCK, 0);
     if (fd < 0) {
         perror("socket");
         return -1;
@@ -210,6 +214,28 @@ static int vsock_listen(unsigned port) {
 
     printf("vsock server listening on port %u\n", port);
     return fd;
+}
+
+
+/*
+ * Polls file descriptor associated with server socket
+ * If a write request is found, open a new socket with accept() and return new fd
+ * Return -1 otherwise
+ */
+static int await_message(int fd) {
+    struct pollfd fds[1];
+    fds[0].fd = fd;
+    fds[0].events = POLLIN; // look for write requests
+    int res = poll(fds, 1, -1 /* wait indefinitely */);
+    if (res < 0) {
+        perror("poll");
+        return -1;
+    }
+    if (fds[0].revents & POLLIN) {
+        // poll() found an incoming write, accept and open new socket
+        return accept(fd, NULL, NULL);
+    }
+    return -1;
 }
 
 #endif /* cxl_common_h */

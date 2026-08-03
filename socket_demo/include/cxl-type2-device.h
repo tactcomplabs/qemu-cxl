@@ -5,12 +5,12 @@
 
 /* Server: field incoming H2D requests from the host */
 static int start_h2d_server(void) {
-    return vsock_listen(H2D_SERVER_PORT);
+    return vsock_listen(CXL_DEVICE_PORT);
 }
 
 /* Client: initiate a D2H request to the host */
 static int open_d2h_socket(void) {
-    return vsock_connect(HOST_CID, D2H_SERVER_PORT);
+    return vsock_connect(HOST_CID, CXL_DEVICE_PORT);
 }
 
 /* Send request from device to host */

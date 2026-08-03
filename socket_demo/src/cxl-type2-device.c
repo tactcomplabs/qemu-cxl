@@ -27,7 +27,7 @@ int make_d2h_request(char *device_mem, const struct cxl_msg_hdr *hdr, int h2d_fd
         }
 
         // Expecting completion, listen on server to receive host response
-        int resp_fd = accept(h2d_fd, NULL, NULL);
+        int resp_fd = await_message(h2d_fd);
         if (resp_fd < 0)
         {
             goto close_host;

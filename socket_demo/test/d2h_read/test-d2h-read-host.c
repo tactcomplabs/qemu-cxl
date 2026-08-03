@@ -10,7 +10,7 @@ int main() {
     memset(host_mem + 12 * CACHE_LINE_SIZE, 42, CACHE_LINE_SIZE);
     
     // Test 1: D2H read
-    int device_fd = accept(d2h_fd, NULL, NULL);
+    int device_fd = open_h2d_socket();
     struct cxl_msg msg;
     int ret = cxl_recv_msg(device_fd, &msg);
     if (ret < 0) {
