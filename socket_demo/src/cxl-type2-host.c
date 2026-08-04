@@ -49,8 +49,7 @@ int make_h2d_request(char* host_mem, const struct cxl_msg_hdr* hdr, int d2h_fd) 
     done:
         if (device_fd >= 0) close(device_fd);
         if (server_fd >= 0) close(server_fd);
-        if (resp_fd >= 0) close(resp_fd);
-
+    
     return ret;
 }
 

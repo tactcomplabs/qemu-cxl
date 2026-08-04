@@ -53,7 +53,7 @@ int make_d2h_request(char *device_mem, const struct cxl_msg_hdr *hdr, int h2d_fd
     done:
         if (host_fd >= 0) close(host_fd);
         if (server_fd >= 0) close(server_fd);
-        if (resp_fd >= 0) close(resp_fd);
+    
     return ret;
 }
 
