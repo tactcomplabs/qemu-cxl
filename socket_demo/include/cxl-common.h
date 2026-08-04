@@ -24,7 +24,7 @@
  * Direct-mapped cache, represented as a raw array of char's
 */
 #define CACHE_LINE_SIZE (1 << 16) // 64 KB
-#define NUM_LINES 32
+#define CACHE_NUM_LINES 32
 
 /* Opcodes */
 #define OP_READ        0x00
@@ -54,7 +54,7 @@
 struct cxl_msg_hdr {
     uint8_t  opcode;        /* OP_READ / OP_WRITE / OP_COMPLETION         */
     uint8_t  tag;           /* request tag, echoed in completion [0-255]  */
-    uint8_t  line_idx;      /* cache line index [0, NUM_LINES)            */
+    uint8_t  line_idx;      /* cache line index [0,CACHE_NUM_LINES)            */
     uint8_t  status;        /* STATUS_OK / STATUS_ERR_* (completion only) */
     uint32_t payload_len;   /* 0 or CACHE_LINE_SIZE                       */
 } __attribute__((packed)); 
@@ -126,7 +126,7 @@ static int cxl_recv_msg(int fd, struct cxl_msg *msg) {
     }
     
     // Requested line is OOB
-    if (msg->hdr.line_idx >= NUM_LINES) {
+    if (msg->hdr.line_idx >= CACHE_NUM_LINES) {
         errno = EPROTO;
         return -1;
     }

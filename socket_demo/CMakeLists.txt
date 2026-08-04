@@ -26,11 +26,11 @@ else()
     add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -fdiagnostics-color=always)
 endif()
 
-add_subdirectory(src)
+add_subdirectory(relay)
 
 add_library(cxl-type2
-    src/cxl-type2-device.c
-    src/cxl-type2-host.c
+    lib/cxl-type2-device.c
+    lib/cxl-type2-host.c
 )
 
 target_include_directories(cxl-type2 PUBLIC

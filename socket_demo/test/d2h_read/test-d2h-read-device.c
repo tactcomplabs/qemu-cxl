@@ -4,7 +4,7 @@
 
 int main() {
     int h2d_fd = start_h2d_server();
-    char* device_mem = calloc(NUM_LINES, CACHE_LINE_SIZE);
+    char* device_mem = calloc(CACHE_NUM_LINES, CACHE_LINE_SIZE);
     // Test 1: D2H read
     const struct cxl_msg_hdr read_msg = {
         .opcode = OP_READ,
