@@ -6,16 +6,18 @@
 
 int make_d2h_request(char *device_mem, const struct cxl_msg_hdr *hdr, int h2d_fd)
 {
-    int host_fd = open_d2h_socket();
+    int host_fd = -1, server_fd = -1, resp_fd = -1;
+    int ret = -1;
+
+    host_fd = open_d2h_socket();
     if (host_fd < 0)
     {
-        return -1;
+        goto done;
     }
 
     // data* has two purposes, depending on hdr->opcode
     // If hdr->opcode == OP_READ, the requested cache line will be written to data*
     // Else, it holds the cache line that will be sent to the device
-    int ret, server_fd, resp_fd = 0;
     char *data = device_mem + hdr->line_idx * CACHE_LINE_SIZE;
 
     if (hdr->opcode == OP_READ)
@@ -23,46 +25,36 @@ int make_d2h_request(char *device_mem, const struct cxl_msg_hdr *hdr, int h2d_fd
         ret = cxl_send_msg(host_fd, hdr, NULL);
         if (ret < 0)
         {
-            goto close_host;
+            goto done;
         }
 
         // Expecting completion, listen on server to receive host response
-        int resp_fd = await_message(h2d_fd);
+        resp_fd = await_message(h2d_fd);
         if (resp_fd < 0)
         {
-            goto close_host;
+            goto done;
         }
 
         struct cxl_msg resp;
         ret = cxl_recv_msg(resp_fd, &resp);
         if (ret < 0)
         {
-            goto close_all;
+            goto done;
         }
 
         ret = fulfill_h2d_request(device_mem, &resp);
-
     }
     else
     {
         // Writes and completions are fire-and-forget
         ret = cxl_send_msg(host_fd, hdr, data);
-        if (ret < 0)
-        {
-            goto close_host;
-        }
     }
 
-    // Close sockets in case of intermediate error
-    close_all:
-        close(resp_fd);
-    close_host:
-        close(host_fd);
-        return -1;
-
-    close(resp_fd);
-    close(host_fd);
-    return 0;
+    done:
+        if (host_fd >= 0) close(host_fd);
+        if (server_fd >= 0) close(server_fd);
+        if (resp_fd >= 0) close(resp_fd);
+    return ret;
 }
 
 int fulfill_h2d_request(char *device_mem, const struct cxl_msg *msg) {
