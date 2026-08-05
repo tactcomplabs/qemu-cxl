@@ -4,29 +4,29 @@ set -e
 REPO_ROOT=$(git rev-parse --show-toplevel)
 
 # File paths to images
-QEMU_BUILD_DIR=$REPO_ROOT/qemu-host/build
+QEMU_BUILD_DIR=$REPO_ROOT/qemu/build
 QEMU_X86_64_BIN=$QEMU_BUILD_DIR/qemu-system-x86_64
-KERNEL_IMAGE=$REPO_ROOT/kernel-l1/arch/x86_64/boot/bzImage
+KERNEL_IMAGE=$REPO_ROOT/kernel/arch/x86_64/boot/bzImage
 DEVICE_DISK_IMAGE=$REPO_ROOT/images/device-disk.qcow2
 IMAGE_FILE=$REPO_ROOT/images/device-cidata.iso
 N_CPUS=8
 
-# Play nice with host ports
-HOST_PORT=2027
-case "$USER" in
-	"dfox")
-		HOST_PORT=2028
-		;;
-	"cendres")
-		HOST_PORT=2029
-		;;
-	"ckeller")
-		HOST_PORT=2030
-		;;
-esac
+# Using a static port is problematic if two users run a VM at the same time
+# Randomly pick a port in [1024-49151] to avoid collisions
+HOST_PORT=$((RANDOM % 48127 + 1024))
 
-DEVICE_CID=4
+# Server socket on host that device will connect() to
+# Add username to avoid collisions between concurrent users
+SOCKET_PATH="/tmp/cxl-accel-${USER}.sock"
 
+# Open socket at path and listen for incoming requests
+# Make this a background job, since it blocks
+nc -lU ${SOCKET_PATH} &
+
+# cloud-init fails to run when booting with the custom kernel
+# This means we can't use our provided login credentials and will be locked out of the machine
+# Boot with QEMU's default bootloader/kernel for the first run, use custom kernel for the rest
+# Invoke with ./start-device.sh --first-run
 IS_FIRST_RUN=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -56,10 +56,9 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
-  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0 \
+  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-server=false \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
-  -device vhost-vsock-pci,guest-cid=$DEVICE_CID,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
   -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0 \
   -device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
@@ -80,10 +79,9 @@ else
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
-  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0 \
+  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-server=false \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
-  -device vhost-vsock-pci,guest-cid=$DEVICE_CID,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
   -nographic
 fi

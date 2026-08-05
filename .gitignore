@@ -59,11 +59,13 @@ dkms.conf
 # Editor metadata
 .vscode
 
-# If QEMU is built in-tree, ignore build directories
-qemu
-images
-
-*/build
-
 # Python .venv
 .venv
+
+# Contents of the images directory are user-specific
+# (e.g. user-data for cloud-init)
+images/*
+
+.nfs*
+
+*/build

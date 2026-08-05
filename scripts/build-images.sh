@@ -73,15 +73,28 @@ EOF
     echo "Created cloud config file ${OUTPUT_FILE}"
 }
 
+check_prerequisites() {
+	if ! command -v cloud-localds &> /dev/null; then
+		echo "Missing cloud-localds package: install with sudo apt install cloud-localds"
+		exit
+	fi
+
+	if ! command -v qemu-img &> /dev/null; then
+		echo "Missing qemu-img, is QEMU built and on your \$PATH?"
+		exit
+	fi
+}
+
+
 REPO_ROOT=$(git rev-parse --show-toplevel)
-KERNEL_DIR=${REPO_ROOT}/kernel-l1
+KERNEL_DIR=${REPO_ROOT}/kernel
 IMAGE_DIR=${REPO_ROOT}/images
 OS_IMG="ubuntu-24.04-server-cloudimg-amd64.img"
 
 cd ${IMAGE_DIR}
+check_prerequisites
 download_ubuntu_img ${OS_IMG}
 resize_img_and_download_modules "device-disk.qcow2" ${OS_IMG} ${KERNEL_DIR}
 resize_img_and_download_modules "host-disk.qcow2" ${OS_IMG} ${KERNEL_DIR}
 create_cloud_configs "cxl-host" ${USER} "host-cidata.iso"
 create_cloud_configs "cxl-device" ${USER} "device-cidata.iso"
-
