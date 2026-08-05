@@ -1,8 +1,9 @@
 [submodule "qemu"]
 	path = qemu
 	url = https://github.com/tactcomplabs/qemu.git
-    branch = qemu/main
+	ignore = dirty # skip recursive scan of files for git status
 
 [submodule "kernel"]
 	path = kernel
 	url = git@github.com:tactcomplabs/linux.git
+	ignore = dirty
