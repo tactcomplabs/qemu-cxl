@@ -3,7 +3,6 @@
 	url = https://github.com/tactcomplabs/qemu.git
     branch = qemu/main
 
-[submodule "linux"]
-    path = linux
-    url = https://github.com/your-org/linux.git
-    branch = linux/main
+[submodule "kernel"]
+	path = kernel
+	url = git@github.com:tactcomplabs/linux.git
