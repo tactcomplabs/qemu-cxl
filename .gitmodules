@@ -1,0 +1,9 @@
+[submodule "qemu"]
+	path = qemu
+	url = https://github.com/tactcomplabs/qemu.git
+    branch = qemu/main
+
+[submodule "linux"]
+    path = linux
+    url = https://github.com/your-org/linux.git
+    branch = linux/main
