@@ -44,7 +44,7 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -smp $N_CPUS \
   -cpu host \
   -accel kvm,kernel-irqchip=split \
-  -drive id=disk0,file=$DEVICE_DISK_IMAGE,if=none \
+  -drive id=disk0,file=$HOST_DISK_IMAGE,if=none \
   -device intel-iommu,intremap=on,caching-mode=on \
   -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
   -object memory-backend-ram,id=cxl-mem0,size=256M \
@@ -67,7 +67,7 @@ else
   -accel kvm,kernel-irqchip=split \
   -kernel $KERNEL_IMAGE \
   -append "root=/dev/vda1 console=ttyS0 kvm-intel.nested=1 iommu=pt intel_iommu=on pcie_acs_override=downstream,multifunction" \
-  -drive id=disk0,file=$DEVICE_DISK_IMAGE,if=none \
+  -drive id=disk0,file=$HOST_DISK_IMAGE,if=none \
   -device intel-iommu,intremap=on,caching-mode=on \
   -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
   -object memory-backend-ram,id=cxl-mem0,size=256M \
