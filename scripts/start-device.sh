@@ -12,8 +12,9 @@ IMAGE_FILE=$REPO_ROOT/images/device-cidata.iso
 N_CPUS=8
 
 # Using a static port is problematic if two users run a VM at the same time
-# Randomly pick a port in [1024-49151] to avoid collisions
-HOST_PORT=$((RANDOM % 48127 + 1024))
+# "Randomly" pick a port in [1024-49151] to avoid collisions
+# Make deterministic, so we know what port to list in ~/.ssh/config
+HOST_PORT=$(($UID % 48127 + 1024))
 
 # Server socket on host that device will connect() to
 # Add username to avoid collisions between concurrent users
