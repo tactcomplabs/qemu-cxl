@@ -45,7 +45,8 @@ There are a couple of miscellaneous tasks that need to be completed before the Q
 OS images (we use Ubuntu 24.04), allocating disk space for the VM, and installing the kernel modules. All of these tasks are bundled
 into a single script:
 ```bash
-cd ../scripts
+cd .. && mkdir images
+cd scripts
 chmod +x build-images.sh
 ./build-images.sh
 ```
