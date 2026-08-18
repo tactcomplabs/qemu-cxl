@@ -54,14 +54,14 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
-  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-server=true \
+  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-role="host" \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
   -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0 \
   -device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
   -nographic
-else 
+else
   $QEMU_X86_64_BIN \
   -machine q35,cxl=on \
   -m 8G \
