@@ -175,7 +175,7 @@ static void dvsec_cb(int cfgfd, off_t pos, uint16_t vid, uint16_t id)
 
     printf("CXL Register Locator DVSEC @0x%lx\n", (long)pos);
     if (find_component_regblock(cfgfd, pos, &bar, &offset) == 0)
-      dump_component_regs(g_ctx.sysfs_dir, bar, offset);
+      dump_component_regs(g_ctx.sysfs_dir, bar, offset + 0x1000);
   }
 }
 int main(void)
