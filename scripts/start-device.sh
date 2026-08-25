@@ -20,6 +20,17 @@ HOST_PORT=$(($UID % 48127 + 1024))
 # Add username to avoid collisions between concurrent users
 SOCKET_PATH="/tmp/cxl-accel-${USER}.sock"
 
+# QMP control socket for driving the test hooks via qom-set
+QMP_PATH="/tmp/cxl-accel-${USER}-device-qmp.sock"
+
+# Log file for trace events to be written to
+LOG_PATH="/tmp/cxl-device-${USER}.log"
+
+# QEMU device to launch
+# There's currently a cxl_accel_test device, which is identical to cxl_accel
+# The only difference is the test device has QMP hooks to initiate device requests
+DEVICE_NAME="cxl-accel"
+
 # cloud-init fails to run when booting with the custom kernel
 # This means we can't use our provided login credentials and will be locked out of the machine
 # Boot with QEMU's default bootloader/kernel for the first run, use custom kernel for the rest
@@ -31,6 +42,10 @@ while [[ $# -gt 0 ]]; do
       IS_FIRST_RUN=true
       shift
       ;;
+    --debug)
+        DEVICE_NAME="cxl-accel-test"
+        shift 
+        ;;
     *)
       echo "Unknown option: $1"
       exit 1
@@ -53,7 +68,7 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
-  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-role="device" \
+  -device $DEVICE_NAME,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-role="device" \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
@@ -76,9 +91,11 @@ else
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
-  -device cxl-accel,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=${SOCKET_PATH},socket-role="device" \
+  -device $DEVICE_NAME,bus=root_port0,memdev=cxl-mem0,lsa=cxl-lsa0,id=cxl-accel0,socket-path=$SOCKET_PATH,socket-role="device" \
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
-  -nographic
+  -qmp unix:${QMP_PATH},server,nowait \
+  -trace cxl_accel_* \
+  -nographic 2> $LOG_PATH
 fi
