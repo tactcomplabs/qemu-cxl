@@ -30,6 +30,8 @@ git pull
 cd build
 make -j 10
 ```
+You may get error messages about unused functions or variables in `cxl_type2.c`. If this halts the build,
+run `../configure --target-list=x86_64-softmmu --disable-werror` and retry the above block.
 
 ## Test Procedure
 1.) Launch the device and host VMs with the provided scripts:
@@ -59,6 +61,7 @@ qmp/qmp-shell /tmp/cxl-accel-${USER}-device.qmp.sock
 ```
 
 4.) Test a D2H read
+
 With respect to remote accesses, there is currently no difference between D2H and H2D
 reads. We can just test D2H accesses without loss of generality. Inside the host's
 `qmp` shell, seed an arbitrary cache line:
