@@ -93,7 +93,8 @@ This transaction is associated with a given tag. Find out which tag was allocate
 and instruct `qmp` to find the response for the provided tag:
 ```bash
 qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-last-request-tag
-qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-query-tag value=<your-tag-here>
+{"return": 1}
+qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-query-tag value=1
 ```
 With the query tag set, print the read completion data:
 ```bash
@@ -105,6 +106,7 @@ qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-stat
 You can also look at the log files instead of querying the completion data directly.
 
 5.) Test a D2H write
+
 Testing a remote write is similar. From the device's shell:
 ```bash
 qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-len value=8
