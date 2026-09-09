@@ -69,7 +69,16 @@ images/*
 .nfs*
 
 # Session data for agent handoffs
+# Keep non-local hooks, so everyone has the linter hook
 .codex
-.claude
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+.claude/settings.local.json
+
+# Keep these local, since each user might have their own
+# TODO: Do we want a unified CLAUDE.md?
+HANDOFF.md
+CLAUDE.md
 
 */build
