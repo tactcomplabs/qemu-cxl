@@ -74,14 +74,27 @@ qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-read-line value
 ```
 Query the read completion data:
 ```bash
+<<<<<<< HEAD
 qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-last-completion-first8
 {"return": 4774451407313060418} # 0x4242424242424242
 qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-last-completion-status
+=======
+qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-last-request-tag
+{"return": 1}
+qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-query-tag value=1
+```
+With the query tag set, print the read completion data:
+```bash
+qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-first8
+{"return": 5642533481369980494} # 0x4e4e4e4e4e4e4e4e
+qom-get path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-completion-status
+>>>>>>> frame_fixes
 {"return": 0} # STATUS_OK
 ```
 You can also look at the log files instead of querying the completion data directly.
 
 5.) Test a D2H write
+
 Testing a remote write is similar. From the device's shell:
 ```bash
 qom-set path=/machine/peripheral/cxl-accel0 property=x-cxl-accel-write-line value=23
