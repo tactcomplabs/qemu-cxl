@@ -1,7 +1,6 @@
 # Planning for CXL Type 2 Device QEMU Implementation
 
-> Tracks QEMU submodule `main` at `1543b0e407` **plus the uncommitted memsize-handshake/reset
-> rework** (see "Memory sizing" and "Tag lifecycle" below). Update this hash once that lands.
+> Tracks QEMU submodule `main` at `4ef2dbc`.
 > File:line references below are into that tree (`qemu/`); re-check them if the submodule
 > pointer moves.
 
