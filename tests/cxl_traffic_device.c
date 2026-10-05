@@ -13,12 +13,12 @@
 
 int main(void)
 {
-  char sysfs_dir[PATH_MAX], cfg_path[PATH_MAX];
-  ssize_t n;
-  int cfgfd, fd;
+  char sysfs_dir[PATH_MAX];
+  int fd;
+
   // volatile to acknowledge data can change via other sources (the peers)
   volatile void *p;
-  // Resolve the PCI sysfs directory bound to /dev/cxl_accel0. 
+  // Resolve the PCI sysfs directory bound to /dev/cxl_accel0.
   if (!realpath("/sys/class/misc/cxl_accel0/device", sysfs_dir)) {
       perror("realpath device symlink");
       return 1;
@@ -41,7 +41,7 @@ int main(void)
   for (int i=0; i<32; i++) {
     if (data_array[i] != (1 << i)) {
       incorrect++;
-      printf("index %d readback is incorrect: %x\n", i, data_array[i]);
+      printf("index %d readback is incorrect: %lu\n", i, data_array[i]);
     }
   }
   // read back from the peer, then the peer sends and WE read back? how do the regions match up?
@@ -52,7 +52,7 @@ int main(void)
     printf("cxl-accel device memory readback OK\n");
   }
 
-  munmap(p, REGION_SIZE);
+  munmap((void*) p, REGION_SIZE);
   close(fd);
   return 0;
 }
