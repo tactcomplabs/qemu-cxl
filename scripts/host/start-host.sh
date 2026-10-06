@@ -8,14 +8,7 @@ QEMU_X86_64_BIN=$QEMU_BUILD_DIR/qemu-system-x86_64
 QEMU_RISCV64_BIN=$QEMU_BUILD_DIR/qemu-system-riscv64
 
 KERNEL_IMAGE_X86=$REPO_ROOT/kernel/arch/x86_64/boot/bzImage
-# TODO: point this at wherever your riscv kernel build tree actually lives
-KERNEL_IMAGE_RISCV=$REPO_ROOT/kernel-riscv/arch/riscv/boot/Image
-# U-Boot is used as the "default" bootloader for --first-run on riscv, the
-# same way we just let the x86 cloud image boot with its own bootloader on
-# --first-run. U-Boot then chainloads whatever kernel is installed in the
-# guest image.
-# TODO: point this at your u-boot build/install
-UBOOT_ELF_RISCV=$REPO_ROOT/kernel-riscv/uboot.elf
+KERNEL_IMAGE_RISCV=$REPO_ROOT/kernel/arch/riscv/boot/Image
 
 HOST_DISK_IMAGE_X86=$REPO_ROOT/images/host-disk-x86.qcow2
 HOST_DISK_IMAGE_RISCV=$REPO_ROOT/images/host-disk-riscv.qcow2
@@ -94,13 +87,13 @@ else
   # on it. Also assumes TCG (no -accel kvm), since the host running this
   # isn't riscv.
   QEMU_ARGS+=(
-    -machine virt,acpi=off,cxl=on
-    -cpu rva23s64
+    -machine virt,acpi=on,cxl=on
+    -cpu rv64
   )
 fi
 
 QEMU_ARGS+=(
-  -drive id=disk0,file=$HOST_DISK_IMAGE,if=none
+  -drive id=disk0,index=0,file=$HOST_DISK_IMAGE,if=none
 )
 
 if [[ $ARCH == "x86" ]]; then
@@ -127,10 +120,10 @@ fi
 
 if [[ $IS_FIRST_RUN == true ]]; then
   if [[ $ARCH == "riscv" ]]; then
-    QEMU_ARGS+=(-kernel $UBOOT_ELF_RISCV)
+	  QEMU_ARGS+=(-kernel $KERNEL_IMAGE_RISCV -append "root=/dev/vda1 console=ttyS0 earlycon=sbi")
   fi
   QEMU_ARGS+=(
-    -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0
+    -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0,index=1
     -device virtio-blk-pci,drive=cdrom0,bus=pcie.0
     -nographic
   )
@@ -146,7 +139,7 @@ else
     # kvm-intel.nested is x86-only; dropped for riscv.
     QEMU_ARGS+=(
       -kernel $KERNEL_IMAGE
-      -append "root=/dev/vda1 console=ttyS0"
+      -append "root=/dev/vda1 console=ttyS0 earlycon=sbi"
     )
   fi
   QEMU_ARGS+=(
