@@ -1,31 +1,51 @@
 #!/bin/bash
 set -eou pipefail
 
+find_free_nbd() {
+	local d
+	for d in /sys/block/nbd*; do
+		# /sys/block/nbdN/pid only exists while the device is connected
+		if [[ ! -e $d/pid ]]; then
+			echo "/dev/$(basename $d)"
+			return 0
+		fi
+	done
+	echo "No free /dev/nbd* device" >&2
+	return 1
+}
+
 resize_img_and_download_modules() {
-    local DISK_IMG=$1
+	local DISK_IMG=$1
 	local OS_IMG=$2
 	local KERNEL_DIR=$3
 	local OS_IMG_FORMAT=$4
+	local NBD_DEV
 	# Create disk image, backed by original Ubuntu image
 	echo "Creating ${DISK_IMG} with max size 20GB"
 	qemu-img create -f qcow2 -b ${OS_IMG} -F ${OS_IMG_FORMAT} ${DISK_IMG} 20G
+	sudo modprobe nbd max_part=16
+	NBD_DEV=$(find_free_nbd)
+	echo "Using ${NBD_DEV}"
+	# Always unmount/disconnect, even if a later step fails
+	trap 'sudo umount /mnt/guest 2>/dev/null || true; sudo qemu-nbd --disconnect '"${NBD_DEV}"' >/dev/null 2>&1 || true' EXIT
 	# Mount disk to expand main partition past 2GB
-	sudo modprobe nbd
-	sudo qemu-nbd --connect /dev/nbd0 ${DISK_IMG}
-	sudo growpart /dev/nbd0 1
-	sudo e2fsck -f /dev/nbd0p1
-	sudo resize2fs /dev/nbd0p1
+	sudo qemu-nbd --connect ${NBD_DEV} ${DISK_IMG}
+	sudo growpart ${NBD_DEV} 1
+	sudo e2fsck -f ${NBD_DEV}p1
+	sudo resize2fs ${NBD_DEV}p1
 	# Install kernel modules to guest
 	echo "Installing kernel modules to guest"
-	sudo mount /dev/nbd0p1 /mnt/guest
-    cd $KERNEL_DIR
-	sudo make modules_install INSTALL_MOD_PATH=/mnt/guest
+	sudo mount ${NBD_DEV}p1 /mnt/guest
+	cd $KERNEL_DIR
+	sudo make ${MOD_MAKE_ARGS} modules_install INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH=/mnt/guest
 	cd - > /dev/null
 	# Unmount and disconnect device
 	echo "Unmounting and disconnecting block device"
-	sudo umount /mnt/guest	
-	sudo qemu-nbd --disconnect /dev/nbd0
+	sudo umount /mnt/guest
+	sudo qemu-nbd --disconnect ${NBD_DEV}
+	trap - EXIT
 }
+
 download_ubuntu_img() {
   local OS_IMG=$1
   local DOWNLOAD_URL=$2
@@ -95,11 +115,6 @@ check_prerequisites() {
 	fi
 }
 
-# Invoke with ./build-images.sh --x86 or ./build-images.sh --riscv
-# x86 uses Ubuntu 24.04, riscv uses Ubuntu 26.04.
-# NOTE: Ubuntu 26.04 riscv64 images require the RVA23S64 ISA profile, which
-# needs QEMU 10.1+ (this repo's scripts already pass -cpu rva23s64, so make
-# sure your QEMU build is new enough).
 ARCH="x86"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -118,6 +133,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+MOD_MAKE_ARGS=""
 REPO_ROOT=$(git rev-parse --show-toplevel)
 IMAGE_DIR=${REPO_ROOT}/images
 
@@ -132,11 +148,11 @@ if [[ $ARCH == "x86" ]]; then
 	DEVICE_DISK="device-disk-x86.qcow2"
 	HOST_DISK="host-disk-x86.qcow2"
 else
-	# TODO: point this at wherever your riscv kernel build tree actually lives
-	KERNEL_DIR=${REPO_ROOT}/kernel-riscv
-	OS_IMG="ubuntu-26.04.1-preinstalled-server-riscv64.img"
+	KERNEL_DIR=${REPO_ROOT}/kernel
+	MOD_MAKE_ARGS="ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-"
+	OS_IMG="ubuntu-24.04.5-preinstalled-server-riscv64.img"
 	OS_IMG_FORMAT="raw"
-	download_ubuntu_img_riscv ${OS_IMG} "https://cdimage.ubuntu.com/releases/26.04/release/${OS_IMG}.xz"
+	download_ubuntu_img_riscv ${OS_IMG} "https://cdimage.ubuntu.com/releases/24.04/release/${OS_IMG}.xz"
 	DEVICE_DISK="device-disk-riscv.qcow2"
 	HOST_DISK="host-disk-riscv.qcow2"
 fi
