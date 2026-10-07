@@ -26,7 +26,7 @@ Implement `mem_alloc/mem_reg/mem_free` as a bump/free-list allocator over the RM
 a no-op (just decode the struct — no attach/mmap needed, the window's already mapped). No `mem_attach`, no per-allocation OS object.
 
 5. Connection setup / addressing
-Implement `iface_get_address/ep_get_address/ep_create` to carry whatever identifies "which peer" (if point-to-point for the PoC, this can be nearly empty). Exchange 
+Implement `iface_get_address/ep_get_address/ep_create` to carry whatever identifies "which peer". Since we want only 2 instances, this can be nearly empty. Exchange 
 this through UCX's normal out-of-band bootstrap (same mechanism any UCT test/perftest uses — not through the CXL device itself). Get a bare `uct_ep_create` and `uct_iface_open` 
 round-trip working with every data op still stubbed.
 
@@ -54,31 +54,27 @@ this transport, to shake out edge cases (zero-length messages, multiple concurre
 
 ## Potential bugs, deadlock, or failures
 
-- FIFO ordering assumption may not hold. The producer/consumer algorithm depends on the reader observing the payload write before the owner-flag write, in that order, 
-every time. This held on real hardware via cache coherence; here it holds only if the socket relay is a single ordered stream with no concurrent/reordered delivery. 
-If the device model ever services multiple in-flight trapped accesses out of order (e.g., multithreaded relay, or separate reads/writes racing), you get silent data 
-corruption or a consumer that spins forever waiting for an owner-bit flip that already happened out of order. Test this specifically and in isolation before trusting it under UCP.
+- The producer/consumer algorithm depends on the reader observing the payload write before the owner-flag write, in that order, 
+every time. This holds if the socket relay is a single ordered stream with no concurrent/reordered delivery (which it is). However,
+if concurrent accesses across the socket are made by separate threads, the order in which they appear is undefined; they should still be serviced 
+in the order they arrive. If in-flight accesses are serviced out of order, we could see silent data corruption or deadlock.
 - Non-atomic multi-byte control fields. head/tail are 64-bit; if the device can't relay a 64-bit access as one atomic operation (splits it into narrower trapped accesses), 
 a concurrent reader can observe a torn value. Confirm the device supports whatever access width you use for the control fields, or use two 32-bit halves you can validate 
 independently.
 - Compiler/mmap caching eliding "redundant" accesses. If the aperture isn't mapped uncached, or if any access goes through a non-volatile path, the compiler may cache a 
 value across two source-level reads instead of re-triggering a trap, giving you self-consistent-looking but stale data. This is the easiest bug to introduce here and one 
 of the hardest to root-cause.
-- Concurrent bidirectional access causing the QEMU emulation to stall itself. If a guest vCPU blocks synchronously waiting for its trapped access to be relayed and acked, 
-and the peer's QEMU process is, at that same moment, waiting on its own vCPU (blocked in a symmetric access to the same window) to make progress before it can service the 
-inbound request — you get a real deadlock, not just latency. This depends entirely on whether the device emulation's socket handling is reentrant/concurrent with respect 
-to locally-initiated traps. Worth explicitly confirming with whoever owns the QEMU device model.
-- Busy-poll progress never yielding. Since iface_progress here does expensive round-trip reads, make sure nothing calls it in a tight loop while holding a lock another 
-thread needs, and that ucp_worker_progress() callers aren't starving other work (timers, other transports) by spinning here.
+- Busy-poll progress never yielding. Since `iface_progress` here does expensive round-trip reads, make sure nothing calls it in a tight loop while holding a lock another 
+thread needs, and that `ucp_worker_progress()` callers aren't starving other work (timers, other transports) by spinning here.
 - FIFO full with no real backpressure signal. The ring is bounded; if the AM consumer can't keep up (every consumer poll is itself a round trip), the ring fills. Make 
-sure uct_ep_am_* correctly returns UCS_ERR_NO_RESOURCE and that ep_pending_add is wired up — otherwise you'll either silently overwrite unread slots or spin forever 
+sure `uct_ep_am_*` correctly returns `UCS_ERR_NO_RESOURCE` and that `ep_pending_add` is wired up — otherwise you'll either silently overwrite unread slots or spin forever 
 trying to produce into a full ring.
-- Reentrancy through AM handlers. A handler invoked from inside iface_progress that itself calls uct_ep_am_*/uct_ep_put_* can re-enter your FIFO/allocator state. Make 
+- Reentrancy through AM handlers. A handler invoked from inside `iface_progress` that itself calls `uct_ep_am_*/uct_ep_put_*` can re-enter your FIFO/allocator state. Make 
 sure indices and the bump allocator aren't left in an inconsistent state if this happens mid-update.
-- Fixed-window exhaustion. No dynamic segment growth means UCP's own bounce buffers/rendezvous allocations can exhaust the RMA region faster than you'd expect. Make mem_alloc 
-fail cleanly (UCS_ERR_NO_MEMORY) and check that UCP degrades sanely (falls back or errors) rather than assuming infinite MD capacity.
-- Two-peer assumption baked into a flat offset address space. The rkey = offset scheme implicitly assumes exactly one peer per window with a shared flat addressing convention. 
-If you ever extend to more than two VMs, this addressing model needs rethinking — worth a comment in the code so it's not forgotten.
-- Misreported capability flags causing UCP protocol-selection bugs, not just slowness. If iface_query advertises a capability (e.g., zero-copy, or a rendezvous threshold 
-tuned for real hardware) that doesn't actually hold for this transport, UCP may choose a protocol path that's not just slow but actually incorrect for this transport's real 
+- Fixed-window exhaustion. No dynamic segment growth means UCP's own bounce buffers/rendezvous allocations can exhaust the RMA region faster than you'd expect. Make `mem_alloc` 
+fail cleanly (`UCS_ERR_NO_MEMORY`) and check that UCP degrades sanely (falls back or errors) rather than assuming infinite MD capacity.
+- Two-peer assumption baked into a flat offset address space. The `rkey = offset` scheme implicitly assumes exactly one peer per window with a shared flat addressing convention. 
+Only supporting two peers should be sufficient for this proof of concept.
+- Misreported capability flags causing UCP protocol-selection bugs, not just slowness. If `iface_query` advertises a capability (e.g., zero-copy, or a rendezvous threshold 
+tuned for real hardware) that doesn't actually hold for this transport, UCP may choose a protocol path that's actually incorrect for this transport's real 
 constraints. Keep the advertised flags conservative and only mark something supported once it's individually tested.
