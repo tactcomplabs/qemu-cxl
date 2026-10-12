@@ -65,7 +65,9 @@
   that is guaranteed never to be the one blocked on a peer round trip. (`AIO_WAIT_WHILE` turned
   out not to be needed: waiters block on a `QemuEvent`, see below. The only aio-wait helper used
   is `aio_wait_bh_oneshot`, for teardown.)
-- msix_notify/pci_set_irq (hw/pci/msix.c:79, hw/pci/pci.c:1632) have no BQL requirement, so an IOThread may raise an interrupt directly. Not used yet.
+- **Correction to earlier notes:** `msix_notify` must *not* be called from the IOThread. It takes
+  no lock itself, but it reads the MSI-X table and PBA, which guest config/BAR writes change under
+  the BQL. The link-status interrupt (§9) is raised from a main-loop BH instead.
 - QemuEvent (include/qemu/thread.h) is the primitive that hands "response arrived" from the IOThread to the blocked requester.
 
 ## Implemented Design
@@ -231,18 +233,52 @@ its own size, which the device records. One round trip teaches both sides.
 - `cxl_accel_exit` (:1830) stops the transport *before* `ct3_exit()`, because `ct3_exit` destroys
   the memdev address spaces the IOThread may still be servicing.
 - The host role unlinks the socket path on teardown.
+- Teardown also deletes `link_bh` (§9) after the quiesce, since `close_peer` may have just
+  scheduled it.
 - Peer-crash reporting through the CXL event log (hw/cxl/cxl-events.c) was considered and not
-  done. The link just drops, in-flight accesses return `MEMTX_ERROR`, and the device side
-  reconnects.
+  done. The guest learns about it from the link status DVSEC instead (§9).
 
-### 9. Fidelity/performance caveat
+### 9. Guest-visible link status and interrupt
+**Why:** a failed forwarded access returns `MEMTX_ERROR`, but `kvm_cpu_exec` ignores the result.
+Under KVM, a guest load during a disconnect silently returns stale data and a store is dropped.
+The guest needs a way to see the link state, and an interrupt so it doesn't have to poll for it.
+
+**Register:** a vendor-specific DVSEC at config offset `0x1b0`, in the gap between DOE (`0x190`)
+and AER (`0x200`). It carries the device's own PCI vendor ID (Intel) and DVSEC ID `0x8000`, so it's
+built by hand (`build_link_dvsec`) rather than with `cxl_component_create_dvsec`, which always
+stamps the CXL vendor ID. Layout and bit definitions are in `cxl_device.h` (`CXL_ACCEL_LINK_*`):
+- Control (`+0x0a`, RW): bit 0 enables the interrupt. Cleared on device reset.
+- Status (`+0x0c`, RO): bit 0 CONNECTED, bit 1 READY (handshake done, so MMIO is forwarded),
+  bits 31:16 a generation counter bumped on every change. A driver can use the generation to
+  catch a down/up flap that happened between two reads.
+
+**Interrupt:** MSI-X vector 6. The vector count went from 6 to 7, because Type 3 uses 0–5 for
+the mailbox and event logs.
+
+**Threading:** `cxl_accel_update_link_status` is called wherever `peer_connected` or
+`peer_memsize` changes (`close_peer`, `link_up`, `accept`, both handshake paths). It recomputes
+the flags, bumps the generation with a cmpxchg (realize can call it from the main thread), and
+schedules `link_bh`. `link_bh` is a main-loop BH, so it runs under the BQL, which is what guards
+config space and the MSI-X table. It copies the value into config space and calls `msix_notify`
+if the interrupt is enabled. Several changes before the BH runs collapse into one interrupt, but
+the generation still shows that they happened.
+
+Like the rest of the link, the status survives device reset (see §6).
+
+**Kernel:** `drivers/cxl/accel/native.c` looks the DVSEC up with `pci_find_dvsec_capability`,
+requests vector 6 and sets the enable bit. It exposes `link_state` (`down`/`connected`/`ready`)
+and `link_generation` in sysfs on the PCI device. The IRQ handler `sysfs_notify`s both, so
+userspace can `poll()` them. A device without the DVSEC still binds, just without these
+attributes.
+
+### 10. Fidelity/performance caveat
 Every guest load/store to the window VM-exits and round-trips over the socket. That's fine for
 coarse, driver-mediated accesses and unworkable for arbitrary guest code at memory speed.
 Performance is out of scope for this project. With no caches, shadow copies, or bias there is no
 need for a doorbell: forwarded accesses take effect on the peer immediately and in order per
 connection. This may need revisiting if host CPU caching under KVM becomes relevant.
 
-### 10. Build
+### 11. Build
 In `hw/mem/meson.build`, `cxl_type2.c` builds under `CONFIG_CXL_ACCEL_DEVICE` and the test subclass
 `cxl_type2_test.c` under `CONFIG_CXL_ACCEL_DEVICE_TEST`. `tests/qtest/meson.build` adds both
 cxl-type2 qtests under `CONFIG_CXL_ACCEL_DEVICE_TEST`.
@@ -258,6 +294,10 @@ without a guest:
 - **Observation:** `-last-request-tag`; `-completion-query-tag` then `-completion-status` or
   `-completion-first8`; `-release-tag`; `-peer-connected`; `-peer-memsize` (0 until the
   handshake completes).
+- **Link status:** `-link-status` (the published config-space register), `-link-ctrl` (writes
+  the enable bit, since qtest has no firmware to map extended config space), and
+  `-link-irq-pending` (vector 6's PBA bit; setting it clears it). With no guest, MSI-X stays
+  function-masked, so `msix_notify` latches the pending bit, which is what the test checks.
 - **MMIO:** `-commit-decoder=<CFMW base>` programs and commits HDM decoder 0 (IW=0, IG=0), so that
   `qtest_readq/writeq` against the CFMW reach the real `cxl_accel_mmio_access` path.
 
@@ -284,8 +324,10 @@ a well-behaved peer never produces:
 - A peer disconnect with a request in flight resolves it with `ERR_CONN`.
 - A silent peer resolves the request with `ERR_CONN` via the watchdog (`-m slow` only).
 - Tag exhaustion: 255 requests are accepted and the 256th is refused.
+- Link status: the register follows the link through up, down and reconnect, the generation
+  moves on each change, and the vector goes pending only once the interrupt is enabled.
 
-All 16 tests pass (`QTEST_QEMU_BINARY=./qemu-system-x86_64`, transport suite with `-m slow`).
+All 17 tests pass (`QTEST_QEMU_BINARY=./qemu-system-x86_64`, transport suite with `-m slow`).
 
 ### Manual test
 Run `scripts/start-host.sh` and `scripts/start-device.sh`, then use `cxl_accel_reg_test.c`
@@ -298,4 +340,3 @@ driver is still TODO.
    - An access straddling the volatile/persistent boundary is rejected (`dpa_to_as`, :540-554).
      That's fine while only one memdev is used.
    - Missing Type 2 registers/tables have not been audited.
-   - Interrupt-based notification of peer disconnect (MSI-X from the IOThread) is not implemented.
