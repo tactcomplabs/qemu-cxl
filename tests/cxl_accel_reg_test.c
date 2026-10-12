@@ -1,15 +1,7 @@
 // cxl_accel_reg_test.c
-#include <fcntl.h>
-#include <stdlib.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <linux/limits.h>
-
-#define REGION_SIZE           (256UL * 1024 * 1024)
+#include <sys/stat.h>
+#include "cxl-common.h"
 
 #define PCI_EXT_CAP_ID_DVSEC  0x23
 #define PCI_DVSEC_HEADER1     0x4
@@ -180,15 +172,14 @@ static void dvsec_cb(int cfgfd, off_t pos, uint16_t vid, uint16_t id)
 }
 int main(void)
 {
-  char sysfs_dir[PATH_MAX], cfg_path[PATH_MAX];
-  ssize_t n;
+  char sysfs_dir[PATH_MAX], cfg_path[PATH_MAX + 16];
+  unsigned char wbuf[4096], rbuf[4096];
+  volatile void *p;
   int cfgfd, fd;
-  void *p;
+
   /* Resolve the PCI sysfs directory bound to /dev/cxl_accel0. */
-  if (!realpath("/sys/class/misc/cxl_accel0/device", sysfs_dir)) {
-      perror("realpath device symlink");
-      return 1;
-  }
+  if (cxl_sysfs_dir(sysfs_dir, sizeof(sysfs_dir)))
+    return 1;
   g_ctx.sysfs_dir = sysfs_dir;
 
   snprintf(cfg_path, sizeof(cfg_path), "%s/config", sysfs_dir);
@@ -201,21 +192,26 @@ int main(void)
   close(cfgfd);
 
   /* Original region readback test. */
-  fd = open("/dev/cxl_accel0", O_RDWR);
-  if (fd < 0) { perror("open"); return 1; }
+  fd = cxl_open_dev(CXL_CHARDEV_PATH);
+  if (fd < 0)
+    return 1;
 
-  p = mmap(NULL, REGION_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (p == MAP_FAILED) { perror("mmap"); return 1; }
+  p = get_region(fd);
+  if (p == MAP_FAILED)
+    return 1;
 
-  memset(p, 0xa5, 4096);
-  if (((unsigned char *)p)[0] != 0xa5 ||
-      ((unsigned char *)p)[4095] != 0xa5) {
+  memset(wbuf, 0xa5, sizeof(wbuf));
+  if (cxl_write(p, wbuf, sizeof(wbuf)) || cxl_read(p, rbuf, sizeof(rbuf))) {
+    fprintf(stderr, "access to device memory faulted (link down?)\n");
+    return 1;
+  }
+  if (memcmp(wbuf, rbuf, sizeof(wbuf))) {
     fprintf(stderr, "readback mismatch\n");
     return 1;
   }
   printf("cxl-accel device memory readback OK\n");
 
-  munmap(p, REGION_SIZE);
+  put_region(p);
   close(fd);
   return 0;
 }
