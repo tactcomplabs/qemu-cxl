@@ -7,3 +7,9 @@
 	path = kernel
 	url = git@github.com:tactcomplabs/linux.git
 	ignore = dirty
+ 
+[submodule "ucx"]
+	path = ucx
+	url = git@github.com:tactcomplabs/ucx-cxl.git
+	ignore = dirty
+	branch = devel
