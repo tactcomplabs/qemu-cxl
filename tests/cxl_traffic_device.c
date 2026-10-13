@@ -1,58 +1,73 @@
 // cxl_traffic_device.c
-#include <fcntl.h>
-#include <stdlib.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <linux/limits.h>
+#include "cxl-common.h"
 
-#define REGION_SIZE           (256UL * 1024 * 1024)
+#define NWORDS 32 /* does NOT cover whole range yet */
 
-int main(void)
-{
-  char sysfs_dir[PATH_MAX];
-  int fd;
+/* Expected value of word i in the traffic pattern. */
+#define PATTERN(i) (1ULL << ((i) % 64))
 
-  // volatile to acknowledge data can change via other sources (the peers)
-  volatile void *p;
-  // Resolve the PCI sysfs directory bound to /dev/cxl_accel0.
-  if (!realpath("/sys/class/misc/cxl_accel0/device", sysfs_dir)) {
-      perror("realpath device symlink");
-      return 1;
-  }
+/*
+ * Check words [0, nwords) against PATTERN(i), printing each mismatch.
+ * Returns the number of bad words; a faulting access counts as bad.
+ */
+static int check_pattern(const volatile void *p, size_t nwords) {
+  const volatile uint64_t *a = (const volatile uint64_t *)p;
+  int bad = 0;
 
-  // Original region readback test
-  fd = open("/dev/cxl_accel0", O_RDWR);
-  if (fd < 0) { perror("open"); return 1; }
+  for (size_t i = 0; i < nwords; i++) {
+    uint64_t v;
 
-  int incorrect = 0;
-
-  p = mmap(NULL, REGION_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (p == MAP_FAILED) { perror("mmap"); return 1; }
-
-  volatile uint64_t * data_array = (volatile uint64_t *) p;
-  // does NOT cover whole range yet
-  for (int i=0; i<32; i++) {
-    data_array[i] = 1 << i;
-  }
-  for (int i=0; i<32; i++) {
-    if (data_array[i] != (1 << i)) {
-      incorrect++;
-      printf("index %d readback is incorrect: %lu\n", i, data_array[i]);
+    if (cxl_read(&a[i], &v, sizeof(v))) {
+      printf("index %zu readback faulted (link down?)\n", i);
+      bad++;
+    } else if (v != PATTERN(i)) {
+      printf("index %zu readback is incorrect: 0x%" PRIx64 "\n", i, v);
+      bad++;
     }
   }
-  // read back from the peer, then the peer sends and WE read back? how do the regions match up?
+  return bad;
+}
 
-  if (incorrect) {
-    printf ("Error: cxl-accel device memory readback incorrect\n");
-  } else {
-    printf("cxl-accel device memory readback OK\n");
+/* Write PATTERN(i) to words [0, nwords); 0 iff every store succeeded. */
+static int write_pattern(volatile void *p, size_t nwords) {
+  volatile uint64_t *a = (volatile uint64_t *)p;
+
+  for (size_t i = 0; i < nwords; i++) {
+    uint64_t v = PATTERN(i);
+
+    if (cxl_write(&a[i], &v, sizeof(v)))
+      return -1;
   }
-
-  munmap((void*) p, REGION_SIZE);
-  close(fd);
   return 0;
+}
+
+int main(void) {
+  // volatile to acknowledge data can change via other sources (the peers)
+  volatile void *p;
+  int fd, incorrect;
+
+  fd = cxl_open_dev(CXL_CHARDEV_PATH);
+  if (fd < 0)
+    return 1;
+
+  p = get_region(fd);
+  if (p == MAP_FAILED)
+    return 1;
+
+  if (write_pattern(p, NWORDS)) {
+    printf("Error: write to cxl-accel device memory faulted\n");
+    put_region(p);
+    close(fd);
+    return 1;
+  }
+  incorrect = check_pattern(p, NWORDS);
+
+  if (incorrect)
+    printf("Error: cxl-accel device memory readback incorrect\n");
+  else
+    printf("cxl-accel device memory readback OK\n");
+
+  put_region(p);
+  close(fd);
+  return incorrect ? 1 : 0;
 }
