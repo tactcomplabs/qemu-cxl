@@ -64,3 +64,24 @@ bootloader for the very first invocation to get the user profile set up:
 ```
 The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
 of device and host VM should omit the `--first-run` flag.
+
+### Userspace Testing
+The best way to verify that the QEMU-emulated CXL Type 2 device is functioning correctly to communicate with the peer instance 
+is testing from the userspace of the QEMU guest instances. To this end, the `tests/` directory contains multiple tests that 
+can be easily compiled with `gcc` and executed within the QEMU guests. Note that they rely on the `cxl-common.h` header file 
+to be compiled. The text of these files can easily be copy-pasted into a text editor in the guest instances, or else `scp` can 
+be used to copy the files to the guests via ssh. 
+- `cxl_accel_reg_test.c`: Opens and `mmap`s the CXL accel device; prints out DVSEC info, writes to peer and reads from peer 
+for correctness checking ("readback test")
+- `cxl_peer_write.c`: Opens and `mmaps` the CXL accel device, performs readback test on peer memory (with values different than
+the above test); can be executed either on device or host, but intended to be executed prior to `cxl_local_read.c`
+- `cxl_local_read.c`: Opens and `mmap`s the CXL local accel device, reads back for correctness; this test performs no writing and 
+relies on `cxl_peer_write.c` having been executed on the peer to function correctly, since it checks for the values written by 
+that test from the peer QEMU instance
+- `cxl_test_msix_interrupt.c`: Verifies the `cxl-accel` peer link status interrupt; see the file itself for a full explanation
+
+Note that `cxl_peer_write.c` and `cxl_local_read.c` can both be executed on either the "host" QEMU instance or the "device" QEMU 
+instance, as long as the writing portion is executed completely first and the reading portion is executed on the other QEMU instance.
+In addition to userspace testing, the QEMU emulated CXL Type 2 device can be tested in isolation without a full guest instance. See 
+`docs/cxl_qmp.md` for more information.
+
