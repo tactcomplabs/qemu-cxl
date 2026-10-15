@@ -42,7 +42,7 @@ if [ ! -x "$UCX_DIR/configure" ]; then
 	(cd "$UCX_DIR" && ./autogen.sh)
 fi
 
-CONFIGURE_ARGS=()
+CONFIGURE_ARGS=(--with-cxl)
 if [ -n "$PREFIX" ]; then
 	# configure rejects relative prefixes
 	mkdir -p "$PREFIX"
