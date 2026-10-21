@@ -14,12 +14,7 @@ Build the custom QEMU submodule from source, which contains the emulated CXL Typ
 ```bash
 cd qemu
 mkdir build && cd build
-../configure --target-list=x86_64-softmmu,riscv64-softmmu \ 
---enable-kvm \
---enable-slirp \ 
---enable-virtfs \
---enable-debug \
---disable-docs
+../configure --target-list=x86_64-softmmu,riscv64-softmmu --enable-debug --disable-docs
 make -j
 ```
 It may be useful to add the `qemu-system-x86_64` executable to your system path:
@@ -31,7 +26,7 @@ echo "export PATH=/path-to-qemu-cxl/qemu/build:\$PATH" >> ~/.bashrc # for every 
 
 ### Build Linux kernel
 Build the custom Linux kernel, which contains the CXL Type 2 drivers. This uses the default `.config` file for determining which 
-kernel modules to build.
+kernel modules to build. For RISC-V builds, use the config file at `arch/riscv/cxl_riscv_defconfig` instead.
 ```bash
 cd ../kernel
 make olddefconfig
@@ -46,7 +41,7 @@ OS images (we use Ubuntu 24.04), allocating disk space for the VM, and installin
 into a single script:
 ```bash
 cd .. && mkdir images
-cd scripts
+cd scripts/host
 chmod +x build-images.sh
 ./build-images.sh
 ```
@@ -64,6 +59,22 @@ bootloader for the very first invocation to get the user profile set up:
 ```
 The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
 of device and host VM should omit the `--first-run` flag.
+
+### Run guest-side scripts
+Once the two guest machines are successfully booted, there are a couple of configurations that need to be made. Scripts intended for the
+VMs can be found at `scripts/guest`. Run the following from the host:
+```bash
+scp -r scripts/guest $USER@cxl-host:~
+scp -r scripts/guest $USER@cxl-device:~
+```
+Inside of the guests, run:
+```bash
+sudo ./setup-cxl-perms.sh
+git clone git@github.com:tactcomplabs/ucx-cxl.git ucx
+./build-openucx.sh [--prefix=<prefix_dir>] [--debug]
+```
+The `setup-cxl-perms` script adds `$USER` to a new `cxl` group, which takes ownership of the exposed `cxl_accel` device. This prevents
+downstream applications (i.e. OpenUCX) from requiring `sudo` for reading and writing to the device.
 
 ### Userspace Testing
 The best way to verify that the QEMU-emulated CXL Type 2 device is functioning correctly to communicate with the peer instance 
