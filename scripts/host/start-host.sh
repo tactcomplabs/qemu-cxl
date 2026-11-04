@@ -2,11 +2,14 @@
 
 set -e
 REPO_ROOT=$(git rev-parse --show-toplevel)
+source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
+
+# Uses kernel/build/x86/arch/x86/boot/bzImage if kernel/build exists, else the in-tree build
+kernel_select_arch x86
 
 # File paths to images
 QEMU_BUILD_DIR=$REPO_ROOT/qemu/build
 QEMU_X86_64_BIN=$QEMU_BUILD_DIR/qemu-system-x86_64
-KERNEL_IMAGE=$REPO_ROOT/kernel/arch/x86_64/boot/bzImage
 HOST_DISK_IMAGE=$REPO_ROOT/images/host-disk.qcow2
 IMAGE_FILE=$REPO_ROOT/images/host-cidata.iso
 N_CPUS=8
