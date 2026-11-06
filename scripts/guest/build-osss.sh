@@ -3,9 +3,10 @@
 # (aside from custom UCX installation, which should already be present).
 #
 # Usage: ./build-osss.sh [--prefix=<prefix_dir>] [--debug] [--ucx=<ucx_dir>]
-#   --prefix  prefix dir used for ALL `make install`
-#   --debug   configure OSSS with debug enabled
-#   --ucx     directory where ucx has been installed; defaults to $HOME/ucx/build
+#   --prefix     prefix dir used for ALL `make install`
+#   --debug      configure OSSS with debug enabled
+#   --ucx        directory where ucx has been installed; defaults to $HOME/ucx/build
+#   --skip-apt   skip apt update/upgrade, for repeated builds
 #
 #   If no prefix is provided, an 'install' directory will be created and installed
 #   to in each repository accordingly. They must be installed to work properly and
@@ -17,6 +18,8 @@ UCX_DIR=$START_DIR/ucx
 BUILD_DIR=$UCX_DIR/build
 N_JOBS=4
 UCX_DEF_INSTALL=$UCX_DIR/install-debug
+SKIP_APT=0
+
 # only a PMIX default dir for if prefix is not provided
 PMIX_DIR=$HOME/openpmix
 PMIX_INSTALL_DIR=$PMIX_DIR/install
@@ -42,6 +45,7 @@ for arg in "$@"; do
   --debug) DEBUG=1 ;;
   --ucx=*) UCX_INSTALL="${arg#--ucx=}" ;;
   -h | --help) usage ;;
+  --skip-apt) SKIP_APT=1 ;;
   *)
     echo "Unknown argument: $arg" >&2
     usage
@@ -50,8 +54,10 @@ for arg in "$@"; do
 done
 
 # Download necessary apt packages, required for building prereqs
-sudo apt update
-sudo apt install --assume-yes flex autoconf automake libtool libevent-dev pkg-config libhwloc-dev
+if ! [[ $SKIP_APT ]]; then
+    sudo apt update
+    sudo apt install --assume-yes flex autoconf automake libtool libevent-dev pkg-config libhwloc-dev   
+fi
 
 PMIX_CONFIGURE_ARGS=()
 OMPI_CONFIGURE_ARGS=()
@@ -120,6 +126,7 @@ make -j $N_JOBS all
 make install
 cd $START_DIR
 
+# Download and build OSSS OpenSHMEM
 if [ "$DEBUG" -eq 1 ]; then
   OSSS_CONFIGURE_ARGS+=("--enable-debug")
 fi
