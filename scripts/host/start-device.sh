@@ -23,6 +23,12 @@ HOST_PORT=$(($UID % 48127 + 1024))
 # Add username to avoid collisions between concurrent users
 SOCKET_PATH="/tmp/cxl-accel-${USER}.sock"
 
+# Private L2 link between the two guests, used by the OpenSHMEM launcher
+# (see docs/openshmem_npb.md). This VM connects to the socket; the MACs differ
+# because both VMs share the segment.
+NET_SOCKET_PATH="/tmp/cxl-net-${USER}.sock"
+NET_MAC="52:54:00:c1:00:02"
+
 # QMP control socket for driving the test hooks via qom-set
 QMP_PATH="/tmp/cxl-accel-${USER}-device-qmp.sock"
 
@@ -75,6 +81,8 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
+  -device virtio-net-pci,netdev=net1,mac=$NET_MAC,bus=pcie.0 \
+  -netdev stream,id=net1,server=off,reconnect=1,addr.type=unix,addr.path=$NET_SOCKET_PATH \
   -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0 \
   -device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
   -nographic
@@ -98,6 +106,8 @@ else
   -M cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=4G \
   -device virtio-net-pci,netdev=net0,bus=pcie.0 \
   -netdev user,id=net0,hostfwd=tcp::$HOST_PORT-:22 \
+  -device virtio-net-pci,netdev=net1,mac=$NET_MAC,bus=pcie.0 \
+  -netdev stream,id=net1,server=off,reconnect=1,addr.type=unix,addr.path=$NET_SOCKET_PATH \
   -qmp unix:${QMP_PATH},server,nowait \
   -trace cxl_accel_* \
   -nographic 2> $LOG_PATH
