@@ -140,7 +140,7 @@ static void dump_component_regs(const char *sysfs_dir, int bar, uint64_t offset)
   unsigned char *regs = (unsigned char *)p + map_delta;
   for (int i = 0; i < 0x20; i += 4) {
     uint32_t v;
-    memcpy(&v, regs + i, 4);
+    v = *(volatile uint32_t *)(regs + i);
     printf("  +0x%02x: 0x%08x\n", i, v);
   }
 

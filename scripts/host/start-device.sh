@@ -36,6 +36,9 @@ DEVICE_NAME="cxl-accel"
 # Invoke with ./start-device.sh --first-run [--riscv|--x86]
 IS_FIRST_RUN=false
 ARCH="x86"
+UEFI=false
+EDK2_CODE=${EDK2_CODE:-$HOME/fw/ext/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd}
+EDK2_VARS=${EDK2_VARS:-$HOME/fw/vars-device.fd}
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --first-run)
@@ -48,6 +51,10 @@ while [[ $# -gt 0 ]]; do
         ;;
     --riscv)
       ARCH="riscv"
+      shift
+      ;;
+    --uefi)
+      UEFI=true
       shift
       ;;
     --x86)
@@ -112,6 +119,13 @@ if [[ $ARCH == "riscv" ]]; then
   QEMU_ARGS+=(-device virtio-rng-pci,bus=pcie.0)
 fi
 
+if [[ $ARCH == "riscv" && $UEFI == true ]]; then
+  QEMU_ARGS+=(
+    -drive if=pflash,format=raw,unit=0,readonly=on,file=$EDK2_CODE
+    -drive if=pflash,format=raw,unit=1,file=$EDK2_VARS
+  )
+fi
+
 if [[ $IS_FIRST_RUN == true ]]; then
   if [[ $ARCH == "riscv" ]]; then
       QEMU_ARGS+=(-kernel $KERNEL_IMAGE_RISCV -append "root=/dev/vda1 console=ttyS0 earlycon=sbi") 
@@ -130,10 +144,12 @@ else
       -append "root=/dev/vda1 console=ttyS0 iommu=pt intel_iommu=on pcie_acs_override=downstream,multifunction"
     )
   else
-    QEMU_ARGS+=(
-      -kernel $KERNEL_IMAGE
-      -append "root=/dev/vda1 console=ttyS0 earlycon=sbi"
-    )
+    if [[ $UEFI == false ]]; then
+      QEMU_ARGS+=(
+        -kernel $KERNEL_IMAGE
+        -append "root=/dev/vda1 console=ttyS0 earlycon=sbi"
+      )
+    fi
   fi
   QEMU_ARGS+=(
     -qmp unix:${QMP_PATH},server,nowait
