@@ -42,7 +42,9 @@ if [ ! -x "$UCX_DIR/configure" ]; then
 	(cd "$UCX_DIR" && ./autogen.sh)
 fi
 
-CONFIGURE_ARGS=(--with-cxl)
+# --enable-mt: OpenSHMEM's progress thread shares the UCP worker with the
+# PE's main thread, which needs UCX's thread-safe build
+CONFIGURE_ARGS=(--with-cxl --enable-mt)
 if [ -n "$PREFIX" ]; then
 	# configure rejects relative prefixes
 	mkdir -p "$PREFIX"
