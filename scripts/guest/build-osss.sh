@@ -54,9 +54,9 @@ for arg in "$@"; do
 done
 
 # Download necessary apt packages, required for building prereqs
-if ! [[ $SKIP_APT ]]; then
-    sudo apt update
-    sudo apt install --assume-yes flex autoconf automake libtool libevent-dev pkg-config libhwloc-dev   
+if [ "$SKIP_APT" -eq 0 ]; then
+  sudo apt update
+  sudo apt install --assume-yes flex autoconf automake libtool libevent-dev pkg-config libhwloc-dev
 fi
 
 PMIX_CONFIGURE_ARGS=()
