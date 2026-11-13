@@ -67,6 +67,12 @@ VMs can be found at `scripts/guest`. Run the following from the host:
 scp -r scripts/guest $USER@cxl-host:~
 scp -r scripts/guest $USER@cxl-device:~
 ```
+OpenUCX requires a few packages to be built. Debug build also requires `bear`.
+If you do not have them, run:
+```bash
+sudo apt update
+sudo apt install gcc g++ make autoconf libtool bear
+```
 Inside of the guests, run:
 ```bash
 sudo ./setup-cxl-perms.sh
@@ -75,6 +81,36 @@ git clone git@github.com:tactcomplabs/ucx-cxl.git ucx
 ```
 The `setup-cxl-perms` script adds `$USER` to a new `cxl` group, which takes ownership of the exposed `cxl_accel` device. This prevents
 downstream applications (i.e. OpenUCX) from requiring `sudo` for reading and writing to the device.
+Once OpenUCX is built, bear in mind the prefix it was installed to since you will need it for the following steps. Run:
+```bash
+./build-osss.sh [--prefix=<prefix_dir>] [--debug] [--ucx=<ucx_dir>] [--skip-apt]
+```
+
+This will build and install OSSS OpenSHMEM and its prerequisites (PMIX, Open MPI). It will also attempt to install 
+necessary `apt` packages unless the `--skip-apt` function is supplied. It is necessary to supply the `--ucx=<ucx_dir>` 
+unless you have installed `ucx` to `$HOME/ucx/install-debug`. If no prefix is supplied, the script will install 
+OpenSHMEM and its prerequisites to `install` directories within each repository.
+Whether or not using the `--prefix` switch, ensure that the binaries produced for each repo are in your PATH.
+OpenSHMEM launches execution via a non-interactive `ssh` shell. If you added the binaries to your PATH by 
+editing `.bashrc`, ensure it is above any early return that might occur on a non-interactive shell.
+
+To allow OpenSHMEM to launch across the peer QEMU instances, they must have password-less access to each other 
+via `ssh`. Run the following on `cxl-host`, then `cxl-device`, then `cxl-host` again in that order. The argument
+should match whichever qemu instance the script is ran on.
+```bash
+./setup-shmem-net.sh <host|device>
+```
+Here you can check that the necessary binaries are accessible on the peer via a non-interactive `ssh` shell:
+```bash
+ssh <cxl-device|cxl-host> 'which oshcc prted' #should return a path for each; empty output is a problem
+```
+
+In order to run NPB, clone the repository on each guest. Also be sure to copy the supporting infrastructure from 
+this repo to both qemu guest instances:
+```bash
+scp -r naspb/shmem $USER@cxl-host:~
+scp -r naspb/shmem $USER@cxl-device:~
+```
 
 ### Userspace Testing
 The best way to verify that the QEMU-emulated CXL Type 2 device is functioning correctly to communicate with the peer instance 
