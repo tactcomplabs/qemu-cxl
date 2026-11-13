@@ -4,13 +4,13 @@
 # after build-openshmem.sh, with the same paths in each: mpiexec starts the
 # same binary path on both.
 #
-# Needs this repo's tests/shmem copied to the guest, by default to ~/shmem:
-#   scp -r tests/shmem $USER@cxl-host:~
+# Needs this repo's naspb/shmem copied to the guest, by default to ~/shmem:
+#   scp -r naspb/shmem $USER@cxl-host:~
 #
 # Usage: ./build-npb.sh [--prefix=<dir>] [--shmem-src=<dir>] [--src=<dir>]
 #                       [--classes=<S,W,...>] [--nprocs=<n>]
 #   --prefix     OSSS install prefix (default: $HOME/openshmem)
-#   --shmem-src  copy of tests/shmem (default: $HOME/shmem)
+#   --shmem-src  copy of naspb/shmem (default: $HOME/shmem)
 #   --src        where openshmem-npbs is cloned (default: $HOME)
 #   --classes    comma-separated problem classes (default: S)
 #   --nprocs     PE count to build for (default: 4). IS and MG need a
@@ -80,9 +80,9 @@ is_square() {
 log "Building the Fortran SHMEM shim"
 make -C "$SHMEM_SRC/fshmem"
 
-log "Building shmem_cxl_rma"
-oshcc -O2 -g -Wall -fno-pie -no-pie -o "$SHMEM_SRC/shmem_cxl_rma" \
-	"$SHMEM_SRC/shmem_cxl_rma.c"
+# log "Building shmem_cxl_rma"
+# oshcc -O2 -g -Wall -fno-pie -no-pie -o "$SHMEM_SRC/shmem_cxl_rma" \
+# 	"$SHMEM_SRC/shmem_cxl_rma.c"
 
 # --- NAS Parallel Benchmarks --------------------------------------------------
 NPB_SRC=$SRC_DIR/openshmem-npbs
@@ -129,4 +129,4 @@ for class in "${CLASS_LIST[@]}"; do
 done
 
 log "Done. Built:"
-printf '  %s\n' "$SHMEM_SRC/shmem_cxl_rma" "${BUILT[@]}"
+# printf '  %s\n' "$SHMEM_SRC/shmem_cxl_rma" "${BUILT[@]}"
