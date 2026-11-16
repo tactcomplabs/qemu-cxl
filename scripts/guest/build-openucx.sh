@@ -11,50 +11,50 @@ START_DIR=$HOME
 UCX_DIR=$START_DIR/ucx
 BUILD_DIR=$UCX_DIR/build
 N_JOBS=4
- 
+
 PREFIX=""
 DEBUG=0
 
 usage() {
-	echo "Usage: $0 [--prefix=<prefix_dir>] [--debug]" >&2
-	exit 1
+  echo "Usage: $0 [--prefix=<prefix_dir>] [--debug]" >&2
+  exit 1
 }
 
 for arg in "$@"; do
-	case "$arg" in
-	--prefix=*) PREFIX="${arg#--prefix=}" ;;
-	--debug) DEBUG=1 ;;
-	-h | --help) usage ;;
-	*)
-		echo "Unknown argument: $arg" >&2
-		usage
-		;;
-	esac
+  case "$arg" in
+  --prefix=*) PREFIX="${arg#--prefix=}" ;;
+  --debug) DEBUG=1 ;;
+  -h | --help) usage ;;
+  *)
+    echo "Unknown argument: $arg" >&2
+    usage
+    ;;
+  esac
 done
 
 if [ "$DEBUG" -eq 1 ] && ! command -v bear >/dev/null; then
-	echo "--debug requires 'bear' to be installed" >&2
-	exit 1
+  echo "--debug requires 'bear' to be installed" >&2
+  exit 1
 fi
 
-# Fresh git clones don't ship a generated configure script
-if [ ! -x "$UCX_DIR/configure" ]; then
-	(cd "$UCX_DIR" && ./autogen.sh)
-fi
+# Removed conditional autogen execution; if build fails due to missing
+# dependencies/packages, failing to rerun autogen will cause configure/make
+# to fail incorrectly
+cd "$UCX_DIR" && ./autogen.sh
 
 # --enable-mt: OpenSHMEM's progress thread shares the UCP worker with the
 # PE's main thread, which needs UCX's thread-safe build
 CONFIGURE_ARGS=(--with-cxl --enable-mt)
 if [ -n "$PREFIX" ]; then
-	# configure rejects relative prefixes
-	mkdir -p "$PREFIX"
-	CONFIGURE_ARGS+=("--prefix=$(cd "$PREFIX" && pwd)")
+  # configure rejects relative prefixes
+  mkdir -p "$PREFIX"
+  CONFIGURE_ARGS+=("--prefix=$(cd "$PREFIX" && pwd)")
 fi
 
 if [ "$DEBUG" -eq 1 ]; then
-	CONFIGURE=$UCX_DIR/contrib/configure-devel
+  CONFIGURE=$UCX_DIR/contrib/configure-devel
 else
-	CONFIGURE=$UCX_DIR/contrib/configure-release
+  CONFIGURE=$UCX_DIR/contrib/configure-release
 fi
 
 mkdir -p "$BUILD_DIR"
@@ -65,11 +65,11 @@ cd "$BUILD_DIR"
 "$CONFIGURE" "${CONFIGURE_ARGS[@]}"
 
 if [ "$DEBUG" -eq 1 ]; then
-	bear --output "$BUILD_DIR/compile_commands.json" -- make -j "$N_JOBS"
+  bear --output "$BUILD_DIR/compile_commands.json" -- make -j "$N_JOBS"
 else
-	make -j "$N_JOBS"
+  make -j "$N_JOBS"
 fi
 
 if [ -n "$PREFIX" ]; then
-	make install
+  make install
 fi
