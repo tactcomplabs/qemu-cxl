@@ -78,7 +78,7 @@ for where in local cxl-device; do
 done
 
 # Defaults; the caller's environment wins
-: "${UCX_TLS:=cxl,sm,self}" # cross-guest PEs over cxl, same-guest over sm
+: "${UCX_TLS:=cxl,posix,sysv,self}" # cross-guest PEs over cxl, same-guest over posix
 : "${UCX_ALLOC_PRIO:=md:cxl}" # symmetric heap in the cxl memdev
 : "${SHMEM_SYMMETRIC_SIZE:=32M}" # well under a 64 MB memdev slot
 # Emulated RMA/AMO over cxl needs every PE to make progress while it waits
