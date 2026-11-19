@@ -82,3 +82,6 @@ HANDOFF.md
 CLAUDE.md
 
 */build
+
+# NPB 3.3.1 reference sources (MPI/OMP/SER), for porting into openshmem-npbs
+/npb3.3.1/

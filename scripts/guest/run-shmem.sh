@@ -13,7 +13,7 @@
 #
 # Any UCX_* or SHMEM_* variables set in the environment are passed to every
 # PE and override the defaults below, e.g.
-#   UCX_PROTO_INFO=y ./run-shmem.sh ~/shmem/shmem_cxl_rma
+#   UCX_PROTO_INFO=y ./run-shmem.sh ~/shmem_cxl_rma
 
 set -euo pipefail
 
