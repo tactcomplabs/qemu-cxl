@@ -6,6 +6,7 @@ resize_img_and_download_modules() {
     local DISK_IMG=$1
 	local OS_IMG=$2
 	local OS_IMG_FORMAT=$3
+    local MNT_POINT=$4
 
 	# Create disk image, backed by original Ubuntu image
 	echo "Creating ${DISK_IMG} with max size 20GB"
@@ -20,8 +21,9 @@ resize_img_and_download_modules() {
 
 	# Install kernel modules to guest
 	echo "Installing kernel modules to guest"
-	sudo mount /dev/nbd0p1 /mnt/guest
-	sudo make -C ${KERNEL_SRC} "${KERNEL_MAKE_ARGS[@]}" modules_install INSTALL_MOD_PATH=/mnt/guest
+    sudo mkdir -p ${MNT_POINT}
+	sudo mount /dev/nbd0p1 ${MNT_POINT}
+	sudo make -C ${KERNEL_SRC} "${KERNEL_MAKE_ARGS[@]}" modules_install INSTALL_MOD_PATH=${MNT_POINT}
 
 	# Unmount and disconnect device
 	echo "Unmounting and disconnecting block device"
@@ -159,7 +161,7 @@ else
 	HOST_DISK="host-disk-riscv.qcow2"
 fi
 
-resize_img_and_download_modules ${DEVICE_DISK} ${OS_IMG} ${OS_IMG_FORMAT}
-resize_img_and_download_modules ${HOST_DISK} ${OS_IMG} ${OS_IMG_FORMAT}
+resize_img_and_download_modules ${DEVICE_DISK} ${OS_IMG} ${OS_IMG_FORMAT} "/mnt/guest"
+resize_img_and_download_modules ${HOST_DISK} ${OS_IMG} ${OS_IMG_FORMAT} "/mnt/guest"
 create_cloud_configs "cxl-host" ${USER} "host-cidata.iso"
 create_cloud_configs "cxl-device" ${USER} "device-cidata.iso"

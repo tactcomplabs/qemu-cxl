@@ -14,12 +14,9 @@ HOST_DISK_IMAGE=$REPO_ROOT/images/host-disk.qcow2
 IMAGE_FILE=$REPO_ROOT/images/host-cidata.iso
 N_CPUS=8
 
-# Using a static port is problematic if two users run a VM at the same time
-# "Randomly" pick a port in [1024-49151] to avoid collisions
-# Make deterministic so we know what port to list in ~/.ssh/config
-# Spurious +1 is to ensure that this doesn't conflict with ./start-device
-# Fine, since none of our UIDs are consecutive mod 48127
-HOST_PORT=$(((1 + $UID) % 48127 + 1024))
+# Per-user ssh-forward port; see vm-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/vm-env.sh"
+HOST_PORT=$(vm_ssh_port host)
 
 # Server socket on host that device will connect() to
 SOCKET_PATH="/tmp/cxl-accel-${USER}.sock"
