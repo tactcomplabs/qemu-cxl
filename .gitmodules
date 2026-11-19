@@ -13,3 +13,9 @@
 	url = git@github.com:tactcomplabs/ucx-cxl.git
 	ignore = dirty
 	branch = devel
+
+[submodule "openshmem-npbs"]
+	path = openshmem-npbs
+	url = git@github.com:tactcomplabs/openshmem-npbs.git
+	ignore = dirty
+	branch = main
