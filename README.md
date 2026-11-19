@@ -60,64 +60,125 @@ bootloader for the very first invocation to get the user profile set up:
 The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
 of device and host VM should omit the `--first-run` flag.
 
-### Run guest-side scripts
-Once the two guest machines are successfully booted, there are a couple of configurations that need to be made. Scripts intended for the
-VMs can be found at `scripts/guest`. Run the following from the host:
+
+### Default Guest-side Building
+Building on the guests can be done in a straight-shot, though it requires some manual setup, as well as copying required scripts from 
+the host. This is the simplest and recommended way to prepare the guests to execute NAS Parallel Benchmarks.
 ```bash
+# From the host
 scp -r scripts/guest $USER@cxl-host:~
 scp -r scripts/guest $USER@cxl-device:~
+scp -r naspb/shmem $USER@cxl-host:~
+scp -r naspb/shmem $USER@cxl-device:~
+scp naspb/changes.patch $USER@cxl-host:~
+scp naspb/changes.patch $USER@cxl-device:~
 ```
-OpenUCX requires a few packages to be built. Debug build also requires `bear`.
-If you do not have them, run:
+Once these files have been copied to the guest instances, the guest-side building can proceed.
 ```bash
-sudo apt update
-sudo apt install gcc g++ make autoconf libtool bear
+sudo apt update # Install necessary packages below
+sudo apt install gcc g++ gfortran make autoconf libtool bear flex autoconf \
+                 automake libtool libevent-dev pkg-config libhwloc-dev zlib1g-dev
+./guest/build-all.sh [--ucx=<dir>] [--osss=<dir>] [--shim=<dir>] \
+                     [--patch=<dir>] [--classes=<S,W,...>]       \
+                     [--nprocs=<n>] [--debug]
 ```
-Inside of the guests, run:
-```bash
-sudo ./setup-cxl-perms.sh
-git clone git@github.com:tactcomplabs/ucx-cxl.git ucx
-./build-openucx.sh [--prefix=<prefix_dir>] [--debug]
-```
-The `setup-cxl-perms` script adds `$USER` to a new `cxl` group, which takes ownership of the exposed `cxl_accel` device. This prevents
-downstream applications (i.e. OpenUCX) from requiring `sudo` for reading and writing to the device.
-Once OpenUCX is built, bear in mind the prefix it was installed to since you will need it for the following steps. Run:
-```bash
-./build-osss.sh [--prefix=<prefix_dir>] [--debug] [--ucx=<ucx_dir>] [--skip-apt]
-```
-
-This will build and install OSSS OpenSHMEM and its prerequisites (PMIX, Open MPI). It will also attempt to install 
-necessary `apt` packages unless the `--skip-apt` function is supplied. It is necessary to supply the `--ucx=<ucx_dir>` 
-unless you have installed `ucx` to `$HOME/ucx/install-debug`. If no prefix is supplied, the script will install 
-OpenSHMEM and its prerequisites to `install` directories within each repository.
-Whether or not using the `--prefix` switch, ensure that the binaries produced for each repo are in your PATH.
-OpenSHMEM launches execution via a non-interactive `ssh` shell. If you added the binaries to your PATH by 
-editing `.bashrc`, ensure it is above any early return that might occur on a non-interactive shell.
+There are valid defaults for the script, so all arguments are optional.
 
 To allow OpenSHMEM to launch across the peer QEMU instances, they must have password-less access to each other 
 via `ssh`. Run the following on `cxl-host`, then `cxl-device`, then `cxl-host` again in that order. The argument
 should match whichever qemu instance the script is ran on.
 ```bash
-./setup-shmem-net.sh <host|device>
+./guest/setup-shmem-net.sh <host|device>
 ```
-Here you can check that the necessary binaries are accessible on the peer via a non-interactive `ssh` shell:
+In addition, run the below script to avoid running with `sudo` anytime the CXL device is in use:
 ```bash
-ssh <cxl-device|cxl-host> 'which oshcc prted' #should return a path for each; empty output is a problem
+# Run on both guests to enable non-sudo CXL device access
+./guest/setup-cxl-perms.sh
+newgrp cxl # If this fails, an alternative is to log out and back in 
 ```
 
-In order to run NPB, clone the repository on each guest. Also be sure to copy the supporting infrastructure from 
-this repo to both qemu guest instances:
+
+### Running the NAS Parallel Benchmarks
+Now that setup and building is complete, benchmarks can be executed with the following:
 ```bash
+./guest/run-shmem.sh [--np=<n>] [--prefix=<dir>] [--ucx=<dir>] <program> [args...]
+```
+`program` should be the path to one of the NPB binaries, which must exist at the same path on both guests.
+Example invocation to run IS: `./guest/run-shmem.sh --np=4 --prefix=$HOME/.local --ucx=$HOME/ucx/install-release ~/openshmem-npbs/C/bin/is.S.4`
+
+
+### Step-by-Step Guest-side Building
+If for some reason the above `build-all.sh` flow is not feasible, below contains more information about the individual building 
+scripts used by it. It is recommended to use the above flow instead if able.
+
+Once the two guest machines are successfully booted with the custom kernel, there are a couple of configurations that
+need to be made. Scripts intended for the VMs can be found at `scripts/guest`. Run the following from the host:
+```bash
+scp -r scripts/guest $USER@cxl-host:~
+scp -r scripts/guest $USER@cxl-device:~
+```
+Building and installing OpenUCX, OSSS OpenSHMEM, and its prerequisites requires the following 
+packages. Inside of the guests, run:
+```bash
+sudo apt update
+sudo apt install gcc g++ gfortran make autoconf libtool bear flex autoconf \
+                 automake libtool libevent-dev pkg-config libhwloc-dev zlib1g-dev
+./guest/setup-cxl-perms.sh
+newgrp cxl # If this fails, an alternative is to log out and back in 
+git clone git@github.com:tactcomplabs/ucx-cxl.git ucx
+./guest/build-openucx.sh [--prefix=<prefix_dir>] [--debug]
+```
+The `setup-cxl-perms` script adds `$USER` to a new `cxl` group, which takes ownership of the exposed `cxl_accel` device. This prevents
+downstream applications (i.e. OpenUCX) from requiring `sudo` for reading and writing to the device.
+Once OpenUCX is built, bear in mind the prefix it was installed to since you will need it for the following steps. It 
+is recommended not to install OpenUCX and OpenSHMEM (and its prerequisites) to the same directory, as it can cause
+some PATH issues later. If `build-osss.sh` is used with the `--prefix` switch, it should be given a prefix distinct from 
+the one OpenUCX is installed to. Run:
+```bash
+./guest/build-osss.sh [--prefix=<prefix_dir>] [--debug] [--ucx=<ucx_dir>]
+```
+
+This will build and install OSSS OpenSHMEM and its prerequisites (PMIX, Open MPI).
+It is necessary to supply the `--ucx=<ucx_dir>` 
+unless you have installed `ucx` to `$HOME/ucx/install-debug`. If no prefix is supplied, the script will install 
+OpenSHMEM and its prerequisites to `install` directories within each repository.
+
+To allow OpenSHMEM to launch across the peer QEMU instances, they must have password-less access to each other 
+via `ssh`. Run the following on `cxl-host`, then `cxl-device`, then `cxl-host` again in that order. The argument
+should match whichever qemu instance the script is ran on.
+```bash
+./guest/setup-shmem-net.sh <host|device>
+```
+
+In order to build NPB, copy the supporting infrastructure from 
+this repo to both qemu guest instances. Apply the included patch file 
+to the NPB repo. Because most of NPB is written in fortran, the script for
+building it requires `gfortran`; make sure it's installed then run the build 
+script on both qemu guests. These steps are shown below:
+```bash
+# On host
 scp -r naspb/shmem $USER@cxl-host:~
 scp -r naspb/shmem $USER@cxl-device:~
+scp naspb/changes.patch $USER@cxl-host:~
+scp naspb/changes.patch $USER@cxl-device:~
+# On both guests
+git clone https://github.com/openshmem-org/openshmem-npbs.git && cd openshmem-npbs
+git apply ../changes.patch && cd
+./guest/build-npb.sh [--prefix=<dir>] [--shmem-src=<dir>] [--src=<dir>] [--classes=<S,W,...>] [--nprocs=<n>]
 ```
+Now that UCX, OpenSHMEM, and the NAS Parallel Benchmarks are built, they can be executed with the following:
+```bash
+./guest/run-shmem.sh [--np=<n>] [--prefix=<dir>] [--ucx=<dir>] <program> [args...]
+```
+Run `./run-shmem`
+Example invocation to run IS: `./run-shmem.sh --np=4 --prefix=$HOME/.local --ucx=$HOME/ucx/install-debug ~/openshmem-npbs/C/bin/is.S.4`
 
-### Userspace Testing
-The best way to verify that the QEMU-emulated CXL Type 2 device is functioning correctly to communicate with the peer instance 
+
+### Userspace Unit Testing
+The simplest way to verify that the QEMU-emulated CXL Type 2 device itself is functioning correctly to communicate with the peer instance 
 is testing from the userspace of the QEMU guest instances. To this end, the `tests/` directory contains multiple tests that 
 can be easily compiled with `gcc` and executed within the QEMU guests. Note that they rely on the `cxl-common.h` header file 
-to be compiled. The text of these files can easily be copy-pasted into a text editor in the guest instances, or else `scp` can 
-be used to copy the files to the guests via ssh. 
+to be compiled. `scp` can be used to copy the files to the guests via ssh. 
 - `cxl_accel_reg_test.c`: Opens and `mmap`s the CXL accel device; prints out DVSEC info, writes to peer and reads from peer 
 for correctness checking ("readback test")
 - `cxl_peer_write.c`: Opens and `mmaps` the CXL accel device, performs readback test on peer memory (with values different than

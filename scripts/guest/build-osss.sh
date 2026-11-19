@@ -6,7 +6,6 @@
 #   --prefix     prefix dir used for ALL `make install`
 #   --debug      configure OSSS with debug enabled
 #   --ucx        directory where ucx has been installed; defaults to $HOME/ucx/build
-#   --skip-apt   skip apt update/upgrade, for repeated builds
 #
 #   If no prefix is provided, an 'install' directory will be created and installed
 #   to in each repository accordingly. They must be installed to work properly and
@@ -18,7 +17,6 @@ UCX_DIR=$START_DIR/ucx
 BUILD_DIR=$UCX_DIR/build
 N_JOBS=4
 UCX_DEF_INSTALL=$UCX_DIR/install-debug
-SKIP_APT=0
 
 # only a PMIX default dir for if prefix is not provided
 PMIX_DIR=$HOME/openpmix
@@ -45,19 +43,12 @@ for arg in "$@"; do
   --debug) DEBUG=1 ;;
   --ucx=*) UCX_INSTALL="${arg#--ucx=}" ;;
   -h | --help) usage ;;
-  --skip-apt) SKIP_APT=1 ;;
   *)
     echo "Unknown argument: $arg" >&2
     usage
     ;;
   esac
 done
-
-# Download necessary apt packages, required for building prereqs
-if [ "$SKIP_APT" -eq 0 ]; then
-  sudo apt update
-  sudo apt install --assume-yes flex autoconf automake libtool libevent-dev pkg-config libhwloc-dev
-fi
 
 PMIX_CONFIGURE_ARGS=()
 OMPI_CONFIGURE_ARGS=()
