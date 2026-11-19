@@ -5,7 +5,10 @@ addressing, RMA put/get bcopy, AM short/bcopy over a FIFO, and busy-poll
 progress) into two tracks that can proceed simultaneously, after a short
 shared "contract" commit. 
 Scope assumptions: proof of concept, performance is not a concern, exactly two
-QEMU guests, each with exactly one peer. Testing targets both x86 and RISC-V.
+QEMU guests. Testing targets both x86 and RISC-V. The tracks below were written
+for one UCX process per guest; §2.1 describes how the transport later grew to
+several processes per guest, and supersedes the single-FIFO layout in §4.2,
+§4.4 and §5.
 
 Paths are relative to the `qemu-cxl` repository root.
 
@@ -37,8 +40,48 @@ Paths are relative to the `qemu-cxl` repository root.
    store they're only needed if it stays mapped uncached on RISC-V (§3.2).
 5. **Use a full I/O-plus-memory fence at every hand-off point.** Performance
    doesn't matter, so don't try to use the weakest fence that works.
-6. **One iface per MD, one peer per guest, one UCP worker per process.** If
-   either side restarts, restart both.
+6. **One iface per MD, one MD (slot) per process, one UCP worker per process.**
+   Up to `UCX_CXL_SLOTS` processes per guest (§2.1). If any process of a job
+   exits, restart the whole job; a slot's new owner doesn't resynchronise
+   with peers that still hold stream state for the old one.
+
+### 2.1 Memdev slots (several processes per guest)
+
+Each memdev is split into `UCX_CXL_SLOTS` equal slots (default 4, at most
+`UCT_CXL_MAX_SLOTS` = 8; both guests must agree). A process's MD owns one slot:
+
+```
+slot k: [k * slot_size, (k + 1) * slot_size),  slot_size = align_down(aperture / nslots, 64)
+  CTRL   magic, iface_id, nslots, slot_size, ack[MAX_SLOTS][FIFO_DEPTH]
+  rings  MAX_SLOTS x FIFO_DEPTH x 256 B; ring r is written only by peer slot r
+  RMA    the rest of the slot; mem_alloc's free list covers only this range
+```
+
+- **Single writer per word still holds.** Peer slot `r` is the only writer of
+  ring `r` in our slot. We are the only writer of `ack[our slot][*]` in the
+  peer slot `r`'s control block. Each process polls only rings in its own
+  slot, in local memory.
+- **Slot ownership.** `fcntl(F_OFD_SETLK)` on byte `k` of the local device:
+  the first free slot, or the one `UCX_CXL_SLOT` names. The lock dies with the
+  process. OFD locks also conflict between two opens in one process, which the
+  gtests rely on.
+- **Addressing.** The iface address is `{iface_id, slot}`. The device address
+  is a node id: `UCX_CXL_NODE_ID`, which defaults to the machine GUID.
+  `is_reachable` rejects peers on the same node, so UCP connects those over
+  `sm`. Otherwise it reads the peer slot's control block over the link and
+  checks `magic`, `iface_id`, `nslots` and `slot_size`.
+- **Per-destination TX state.** Head and pending queue live in the iface,
+  indexed by the remote slot, not in the EP. UCP may open several EPs to one
+  peer iface (one per lane), and they must share one ring.
+- **RMA bounds.** Rkeys stay absolute memdev offsets. Put/get check that the
+  range lies within the RMA region of a single slot.
+- **Flush and pending sends.** UCP doesn't count a request waiting in a UCT
+  pending queue as in flight, and completes a worker flush as soon as every
+  iface flush returns `UCS_OK`. So `iface_flush` returns `UCS_INPROGRESS`
+  while any destination slot has queued sends, and `ep_flush` returns
+  `UCS_ERR_NO_RESOURCE` while its slot can't send (the caller queues the flush
+  behind those sends). Before this, an emulated `shmem_get_nbi` + `shmem_quiet`
+  could return with no data when a 64-element ring was full.
 
 ## 3. Memory ordering and memory types (x86 vs RISC-V)
 
