@@ -19,6 +19,7 @@ resize_img_and_download_modules() {
 	local OS_IMG=$2
 	local KERNEL_DIR=$3
 	local OS_IMG_FORMAT=$4
+	local HOST_NAME=$5
 	local NBD_DEV
 	# Create disk image, backed by original Ubuntu image
 	echo "Creating ${DISK_IMG} with max size 20GB"
@@ -40,6 +41,41 @@ resize_img_and_download_modules() {
 	sudo make ${MOD_MAKE_ARGS} modules_install INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH=/mnt/guest
 	cd - > /dev/null
 	# Unmount and disconnect device
+	# riscv boots via UEFI and GRUB from the guest disk, so the image needs the
+	# kernel and a default GRUB entry for it
+	if [[ $ARCH == "riscv" ]]; then
+		echo "Installing kernel Image and GRUB entry to guest"
+		sudo install -m 0644 ${KERNEL_DIR}/arch/riscv/boot/Image /mnt/guest/boot/Image-cxl
+		sudo tee /mnt/guest/boot/grub/custom.cfg > /dev/null << 'GRUBEOF'
+menuentry 'CXL kernel (RISC-V)' --id cxl-kernel {
+	search --no-floppy --file --set=root /boot/Image-cxl
+	linux /boot/Image-cxl root=/dev/vda1 ro rootwait earlycon=uart8250,mmio,0x10000000 console=uart8250,mmio,0x10000000 console=ttyS0 ignore_loglevel
+}
+set default=cxl-kernel
+set timeout=3
+GRUBEOF
+		echo "Installing cloud-init seed for ${HOST_NAME}"
+		sudo mkdir -p /mnt/guest/var/lib/cloud/seed/nocloud-net
+		sudo tee /mnt/guest/var/lib/cloud/seed/nocloud-net/user-data > /dev/null << SEEDEOF
+#cloud-config
+users:
+  - name: ${USER}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: false
+password: password
+chpasswd:
+  list: |
+    ${USER}:password
+  expire: false
+hostname: ${HOST_NAME}
+ssh_pwauth: true
+SEEDEOF
+		sudo tee /mnt/guest/var/lib/cloud/seed/nocloud-net/meta-data > /dev/null << SEEDEOF
+instance-id: ${HOST_NAME}
+local-hostname: ${HOST_NAME}
+SEEDEOF
+	fi
 	echo "Unmounting and disconnecting block device"
 	sudo umount /mnt/guest
 	sudo qemu-nbd --disconnect ${NBD_DEV}
@@ -157,7 +193,7 @@ else
 	HOST_DISK="host-disk-riscv.qcow2"
 fi
 
-resize_img_and_download_modules ${DEVICE_DISK} ${OS_IMG} ${KERNEL_DIR} ${OS_IMG_FORMAT}
-resize_img_and_download_modules ${HOST_DISK} ${OS_IMG} ${KERNEL_DIR} ${OS_IMG_FORMAT}
+resize_img_and_download_modules ${DEVICE_DISK} ${OS_IMG} ${KERNEL_DIR} ${OS_IMG_FORMAT} cxl-device
+resize_img_and_download_modules ${HOST_DISK} ${OS_IMG} ${KERNEL_DIR} ${OS_IMG_FORMAT} cxl-host
 create_cloud_configs "cxl-host" ${USER} "host-cidata.iso"
 create_cloud_configs "cxl-device" ${USER} "device-cidata.iso"
