@@ -136,6 +136,52 @@ EOF
     cloud-localds ${OUTPUT_FILE} user-data meta-data
     echo "Created cloud config file ${OUTPUT_FILE}"
 }
+setup_riscv_firmware() {
+	# EDK2 firmware and per-VM UEFI variable stores, used by start-*.sh --uefi
+	local FW_DIR=${FW_DIR:-$HOME/fw}
+	local PKG_DIR=${FW_DIR}/ext/usr/share/qemu-efi-riscv64
+	local CODE=${PKG_DIR}/RISCV_VIRT_CODE.fd
+	local VARS_TEMPLATE=${PKG_DIR}/RISCV_VIRT_VARS.fd
+	local PFLASH_SIZE=$((32 * 1024 * 1024))
+	local DL f size vm VARS
+	mkdir -p ${FW_DIR}
+	if [[ ! -f $CODE || ! -f $VARS_TEMPLATE ]]; then
+		for tool in apt-get dpkg-deb; do
+			command -v $tool > /dev/null || { echo "Missing $tool (needs a Debian/Ubuntu host)"; exit 1; }
+		done
+		echo "Fetching qemu-efi-riscv64"
+		DL=$(mktemp -d)
+		(cd ${DL} && apt-get download qemu-efi-riscv64)
+		dpkg-deb -x ${DL}/qemu-efi-riscv64_*.deb ${FW_DIR}/ext
+		rm -rf ${DL}
+	else
+		echo "Reusing firmware in ${FW_DIR}/ext"
+	fi
+	for f in $CODE $VARS_TEMPLATE; do
+		if [[ ! -f $f ]]; then
+			echo "Expected $f after unpacking the package, but it is missing"
+			exit 1
+		fi
+		# RISC-V virt pflash banks must be exactly 32 MiB
+		size=$(stat -c %s $f)
+		if (( size < PFLASH_SIZE )); then
+			truncate -s $PFLASH_SIZE $f
+		elif (( size > PFLASH_SIZE )); then
+			echo "$f is larger than 32 MiB; unexpected"
+			exit 1
+		fi
+	done
+	# Never overwrite an existing vars file: it holds that VM's boot state
+	for vm in host device; do
+		VARS=${FW_DIR}/vars-${vm}.fd
+		if [[ -f $VARS ]]; then
+			echo "Keeping existing ${VARS}"
+		else
+			cp ${VARS_TEMPLATE} ${VARS}
+			echo "Created ${VARS}"
+		fi
+	done
+}
 check_prerequisites() {
 	if ! command -v cloud-localds &> /dev/null; then
 		echo "Missing cloud-localds package: install with sudo apt install cloud-localds"
@@ -189,6 +235,7 @@ else
 	OS_IMG="ubuntu-24.04.5-preinstalled-server-riscv64.img"
 	OS_IMG_FORMAT="raw"
 	download_ubuntu_img_riscv ${OS_IMG} "https://cdimage.ubuntu.com/releases/24.04/release/${OS_IMG}.xz"
+	setup_riscv_firmware
 	DEVICE_DISK="device-disk-riscv.qcow2"
 	HOST_DISK="host-disk-riscv.qcow2"
 fi
