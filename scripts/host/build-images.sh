@@ -36,6 +36,7 @@ resize_img_and_download_modules() {
 	sudo resize2fs ${NBD_DEV}p1
 	# Install kernel modules to guest
 	echo "Installing kernel modules to guest"
+	sudo mkdir -p /mnt/guest
 	sudo mount ${NBD_DEV}p1 /mnt/guest
 	cd $KERNEL_DIR
 	sudo make ${MOD_MAKE_ARGS} modules_install INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH=/mnt/guest
@@ -219,6 +220,7 @@ MOD_MAKE_ARGS=""
 REPO_ROOT=$(git rev-parse --show-toplevel)
 IMAGE_DIR=${REPO_ROOT}/images
 
+mkdir -p ${IMAGE_DIR}
 cd ${IMAGE_DIR}
 check_prerequisites
 
