@@ -1,27 +1,32 @@
 #!/bin/bash
 set -e
 REPO_ROOT=$(git rev-parse --show-toplevel)
+source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
+
 
 # File paths to images
 QEMU_BUILD_DIR=$REPO_ROOT/qemu/build
 QEMU_X86_64_BIN=$QEMU_BUILD_DIR/qemu-system-x86_64
 QEMU_RISCV64_BIN=$QEMU_BUILD_DIR/qemu-system-riscv64
 
-KERNEL_IMAGE_X86=$REPO_ROOT/kernel/arch/x86_64/boot/bzImage
-KERNEL_IMAGE_RISCV=$REPO_ROOT/kernel/arch/riscv/boot/Image
 
-DEVICE_DISK_IMAGE_X86=$REPO_ROOT/images/device-disk-x86.qcow2
+DEVICE_DISK_IMAGE_X86=$REPO_ROOT/images/device-disk.qcow2
 DEVICE_DISK_IMAGE_RISCV=$REPO_ROOT/images/device-disk-riscv.qcow2
 
 IMAGE_FILE=$REPO_ROOT/images/device-cidata.iso
 N_CPUS=8
-# Using a static port is problematic if two users run a VM at the same time
-# "Randomly" pick a port in [1024-49151] to avoid collisions
-# Make deterministic, so we know what port to list in ~/.ssh/config
-HOST_PORT=$(($UID % 48127 + 1024))
+# Per-user ssh-forward port; see vm-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/vm-env.sh"
+HOST_PORT=$(vm_ssh_port device)
 # Server socket on host that device will connect() to
 # Add username to avoid collisions between concurrent users
 SOCKET_PATH="/tmp/cxl-accel-${USER}.sock"
+
+# Private L2 link between the two guests, used by the OpenSHMEM launcher
+# (x86 only for now). This VM connects to the socket; the host VM listens.
+NET_SOCKET_PATH="/tmp/cxl-net-${USER}.sock"
+NET_MAC="52:54:00:c1:00:02"
+
 # QMP control socket for driving the test hooks via qom-set
 QMP_PATH="/tmp/cxl-accel-${USER}-device-qmp.sock"
 # Log file for trace events to be written to
@@ -70,13 +75,14 @@ done
 
 if [[ $ARCH == "x86" ]]; then
   QEMU_BIN=$QEMU_X86_64_BIN
-  KERNEL_IMAGE=$KERNEL_IMAGE_X86
   DEVICE_DISK_IMAGE=$DEVICE_DISK_IMAGE_X86
 else
   QEMU_BIN=$QEMU_RISCV64_BIN
-  KERNEL_IMAGE=$KERNEL_IMAGE_RISCV
   DEVICE_DISK_IMAGE=$DEVICE_DISK_IMAGE_RISCV
 fi
+
+# Resolves KERNEL_IMAGE for this arch (in-tree or kernel/build/{x86,rv64})
+kernel_select_arch $ARCH
 
 QEMU_ARGS=(-m 8G -smp $N_CPUS)
 
@@ -119,6 +125,14 @@ if [[ $ARCH == "riscv" ]]; then
   QEMU_ARGS+=(-device virtio-rng-pci,bus=pcie.0)
 fi
 
+if [[ $ARCH == "x86" ]]; then
+  # Private L2 link to the host VM, used by the OpenSHMEM launcher
+  QEMU_ARGS+=(
+    -device virtio-net-pci,netdev=net1,mac=$NET_MAC,bus=pcie.0
+    -netdev stream,id=net1,server=off,reconnect=1,addr.type=unix,addr.path=$NET_SOCKET_PATH
+  )
+fi
+
 if [[ $ARCH == "riscv" && $UEFI == true ]]; then
   QEMU_ARGS+=(
     -drive if=pflash,format=raw,unit=0,readonly=on,file=$EDK2_CODE
@@ -128,7 +142,7 @@ fi
 
 if [[ $IS_FIRST_RUN == true ]]; then
   if [[ $ARCH == "riscv" ]]; then
-      QEMU_ARGS+=(-kernel $KERNEL_IMAGE_RISCV -append "root=/dev/vda1 console=ttyS0 earlycon=sbi") 
+      QEMU_ARGS+=(-kernel $KERNEL_IMAGE -append "root=/dev/vda1 console=ttyS0 earlycon=sbi") 
   fi
   QEMU_ARGS+=(
     -drive file=$IMAGE_FILE,media=cdrom,if=none,id=cdrom0,index=1
