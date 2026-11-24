@@ -1,87 +1,165 @@
-# QEMU_CXL 
-Base repository for CXL Type 2 development project
+# Running the CXL VMs on RISC-V
 
-## Build Instructions
-This project depends upon custom forks of QEMU and the Linux kernel, which are available as submodules. We suggest you do a shallow clone of this
-repository, since the dependencies are quite large.
-```bash
-git clone  --recurse-submodules --shallow-submodules https://github.com/tactcomplabs/qemu-cxl.git
+This builds and boots two RISC-V VMs (host and device) with the `cxl-accel`
+type-2 device, matching the x86 `q35,cxl=on` setup. RISC-V gets ACPI (which CXL
+discovery needs) only through UEFI, so the VMs boot EDK2 -> GRUB -> the kernel
+from this repo. Always pass `--riscv --uefi` to the start scripts.
+
+## 1. Prerequisites (Ubuntu 24.04)
+
+```
+sudo apt install build-essential git python3 python3-venv ninja-build pkg-config \
+  libglib2.0-dev libpixman-1-dev libslirp-dev libfdt-dev \
+  flex bison bc libssl-dev libelf-dev libncurses-dev cpio rsync kmod dwarves zstd xz-utils \
+  gcc-riscv64-linux-gnu \
+  qemu-utils cloud-image-utils cloud-guest-utils e2fsprogs wget
+```
+
+`libslirp-dev` provides the `-netdev user` networking the start scripts use.
+Building the images needs `sudo` and the `nbd` kernel module on the host.
+
+## 2. Clone
+
+```
+git clone -b riscv git@github.com:tactcomplabs/qemu-cxl.git
 cd qemu-cxl
+git submodule update --init kernel qemu
 ```
 
-### Build QEMU
-Build the custom QEMU submodule from source, which contains the emulated CXL Type 2 device `cxl-accel`. Exercise the usual caution with `make -j`  
-```bash
+The `ucx` submodule is not needed for RISC-V. The kernel clone is several GB.
+
+## 3. Build QEMU
+
+```
 cd qemu
-mkdir build && cd build
-../configure --target-list=x86_64-softmmu,riscv64-softmmu \ 
---enable-kvm \
---enable-slirp \ 
---enable-virtfs \
---enable-debug \
---disable-docs
-make -j
-```
-It may be useful to add the `qemu-system-x86_64` executable to your system path:
-```bash
-export PATH=$PWD:$PATH # this session only, from inside QEMU build dir
-echo "export PATH=/path-to-qemu-cxl/qemu/build:\$PATH" >> ~/.bashrc # for every subsequent session
+mkdir -p build && cd build
+../configure --target-list=riscv64-softmmu
+make -j"$(nproc)"
+cd ../..
 ```
 
+Add `x86_64-softmmu` to the target list if you also want the x86 VMs. On a
+shared machine use fewer jobs than `nproc`.
 
-### Build Linux kernel
-Build the custom Linux kernel, which contains the CXL Type 2 drivers. This uses the default `.config` file for determining which 
-kernel modules to build.
-```bash
-cd ../kernel
-make olddefconfig
-make -j
+## 4. Build the kernel and modules
+
 ```
-NOTE: The final `make` target will take a significant amount of time.
-
-
-### Download OS image and install kernel modules
-There are a couple of miscellaneous tasks that need to be completed before the QEMU VMs can be booted. This includes downloading the 
-OS images (we use Ubuntu 24.04), allocating disk space for the VM, and installing the kernel modules. All of these tasks are bundled
-into a single script:
-```bash
-cd .. && mkdir images
-cd scripts
-chmod +x build-images.sh
-./build-images.sh
+cd kernel
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- cxl_riscv_defconfig
+grep -E 'CONFIG_CXL_ACCEL_(CORE|NATIVE_PCI)=' .config   # both should be =y
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- -j"$(nproc)" Image modules
+cd ..
 ```
-You will need `sudo` privileges to mount the disk and `qemu-img` should be in your `$PATH`.
 
+Run the commands one at a time. The build ends with
+`Kernel: arch/riscv/boot/Image is ready`.
 
-### Set up default user profiles with cloud config
-The previous script creates two cloud config files- `cidata-host.iso` and `cidata-device.iso`. Upon booting the VM, these files 
-are received by `cloud-init`, which then sets up the default user account. Curiously, `cloud-init` fails to initialize before
-the login prompt when booting with the custom kernel, locking us out of the machine. As a workaround, use the default kernel and
-bootloader for the very first invocation to get the user profile set up:
-```bash
-./start-device.sh --first-run
-./start-host.sh --first-run
+## 5. Build the guest images
+
 ```
-The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
-of device and host VM should omit the `--first-run` flag.
+./scripts/host/build-images.sh --riscv
+```
 
-### Userspace Testing
-The best way to verify that the QEMU-emulated CXL Type 2 device is functioning correctly to communicate with the peer instance 
-is testing from the userspace of the QEMU guest instances. To this end, the `tests/` directory contains multiple tests that 
-can be easily compiled with `gcc` and executed within the QEMU guests. Note that they rely on the `cxl-common.h` header file 
-to be compiled. The text of these files can easily be copy-pasted into a text editor in the guest instances, or else `scp` can 
-be used to copy the files to the guests via ssh. 
-- `cxl_accel_reg_test.c`: Opens and `mmap`s the CXL accel device; prints out DVSEC info, writes to peer and reads from peer 
-for correctness checking ("readback test")
-- `cxl_peer_write.c`: Opens and `mmaps` the CXL accel device, performs readback test on peer memory (with values different than
-the above test); can be executed either on device or host, but intended to be executed prior to `cxl_local_read.c`
-- `cxl_local_read.c`: Opens and `mmap`s the CXL local accel device, reads back for correctness; this test performs no writing and 
-relies on `cxl_peer_write.c` having been executed on the peer to function correctly, since it checks for the values written by 
-that test from the peer QEMU instance
-- `cxl_test_msix_interrupt.c`: Verifies the `cxl-accel` peer link status interrupt; see the file itself for a full explanation
+Run it from inside the repo. It downloads the Ubuntu 24.04 riscv64 image
+(about 5 GB) and, for each VM, builds a disk under `images/`. For RISC-V it also:
 
-Note that `cxl_peer_write.c` and `cxl_local_read.c` can both be executed on either the "host" QEMU instance or the "device" QEMU 
-instance, as long as the writing portion is executed completely first and the reading portion is executed on the other QEMU instance.
-In addition to userspace testing, the QEMU emulated CXL Type 2 device can be tested in isolation without a full guest instance. See 
-`docs/cxl_qmp.md` for more information.
+- fetches the EDK2 firmware (`qemu-efi-riscv64`) into `~/fw` and creates the
+  per-VM UEFI variable stores `~/fw/vars-host.fd` and `~/fw/vars-device.fd`
+- installs the kernel modules and copies `arch/riscv/boot/Image` to
+  `/boot/Image-cxl` in the guest
+- adds a GRUB entry that boots that kernel by default
+- writes a cloud-init seed that creates your account
 
+Re-run it whenever you rebuild the kernel, so the guest kernel and modules match.
+It overwrites the existing disks.
+
+## 6. Boot the VMs
+
+Use one terminal per VM and keep both open; each shows the VM console.
+Start the host first, because the device connects to the host's socket.
+
+```
+./scripts/host/start-host.sh --riscv --uefi        # terminal 1
+./scripts/host/start-device.sh --riscv --uefi      # terminal 2
+```
+
+Press nothing at GRUB; it boots the `CXL kernel (RISC-V)` entry after a few
+seconds. `--first-run` is not needed on RISC-V. The first boot takes a few
+minutes under emulation while cloud-init creates the account.
+
+SSH ports are derived from your user ID:
+
+```
+HOST_PORT=$(( (1 + UID) % 48127 + 1024 ))
+DEVICE_PORT=$(( UID % 48127 + 1024 ))
+ssh -p $HOST_PORT $USER@localhost      # host VM
+ssh -p $DEVICE_PORT $USER@localhost    # device VM
+```
+
+Log in as the user who ran `build-images.sh`, with the password `password`.
+After rebuilding the images the SSH host keys change, so clear the old ones:
+
+```
+ssh-keygen -R "[localhost]:$HOST_PORT"
+ssh-keygen -R "[localhost]:$DEVICE_PORT"
+```
+
+Check a VM with `cat /proc/cmdline` (it should start with
+`BOOT_IMAGE=/boot/Image-cxl`) and `ls /dev/cxl_accel*`.
+
+## 7. Build and copy the tests
+
+The guests have no compiler, so cross-compile statically on the build machine:
+
+```
+mkdir -p tests-bin
+for f in tests/*.c; do
+  riscv64-linux-gnu-gcc -static -O2 -Wall -o tests-bin/$(basename "${f%.c}") "$f" || echo "FAILED: $f"
+done
+for p in $HOST_PORT $DEVICE_PORT; do
+  ssh -p $p $USER@localhost 'mkdir -p ~/tests'
+  scp -P $p tests-bin/* $USER@localhost:~/tests/
+done
+```
+
+## 8. Run the tests
+
+The tests open `/dev/cxl_accel*`, so they need `sudo`. Both VMs must be running.
+See the test descriptions in the main README for what each one checks.
+
+- Register check, in either VM. It dumps the DVSEC and component registers and
+  reads device memory:
+  ```
+  sudo ~/tests/cxl_accel_reg_test
+  ```
+- Peer write, in the device VM:
+  ```
+  sudo ~/tests/cxl_peer_write
+  ```
+- Local read, in the host VM, after the peer write:
+  ```
+  sudo ~/tests/cxl_local_read
+  ```
+
+## Troubleshooting
+
+- **A start script returns to the prompt at once.** QEMU's errors go to a log,
+  not the terminal. Read `/tmp/cxl-host-$USER.log` (or `cxl-device`).
+- **A stale socket blocks the host.** If no QEMU is running, delete
+  `/tmp/cxl-accel-$USER.sock` and start again. Do not delete it while the host
+  VM is running.
+- **SSH says the host identification changed.** Run the `ssh-keygen -R` lines
+  above. The images were rebuilt.
+- **The register test reports `access to device memory faulted (link down?)`.**
+  The peer VM is not running. Start the host first, then the device.
+- **Login fails.** The account comes from `$USER` when `build-images.sh` ran,
+  with the password `password`. The configuration is in
+  `/var/lib/cloud/seed/nocloud-net` in the image.
+
+## Known limitations
+
+- Emulation only (TCG), so boots and tests are slow.
+- `cxl_test_msix_interrupt` is not supported on RISC-V yet; it needs AIA/MSI-X
+  support in the virt machine.
+- The `cxl-accel` device skips QEMU's direct-passthrough memory alias, so guest
+  accesses to the CXL window are forwarded to the peer VM.
