@@ -99,7 +99,7 @@ else
   # on it. Also assumes TCG (no -accel kvm), since the host running this
   # isn't riscv.
   QEMU_ARGS+=(
-    -machine virt,acpi=on,cxl=on
+    -machine virt,acpi=on,cxl=on,aia=aplic-imsic
     -cpu rv64
   )
 fi

@@ -94,7 +94,7 @@ if [[ $ARCH == "x86" ]]; then
   )
 else
   QEMU_ARGS+=(
-    -machine virt,acpi=on,cxl=on
+    -machine virt,acpi=on,cxl=on,aia=aplic-imsic
     -cpu rv64
   )
 fi
