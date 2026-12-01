@@ -5,8 +5,10 @@
 # after editing any of them; files built in the guests are left alone.
 #
 # Both VMs must be running on the custom kernel, with the user account already
-# created by a --first-run boot. Guests are reached on localhost through the
-# per-user ssh-forward ports from vm-env.sh, so no ~/.ssh/config is needed.
+# created by a --first-run boot. Guests are reached through the per-user
+# ssh-forward ports from vm-env.sh. If ~/.ssh/config has the cxl-host and
+# cxl-device entries from README.md, they are used, so their IdentityFile
+# applies; otherwise $USER@localhost is used and each password is asked once.
 #
 # Usage: ./sync-guests.sh [--host-only|--device-only]
 
@@ -60,11 +62,18 @@ sync_guest() {
     local port ctl ssh_cmd dest
     port=$(vm_ssh_port "$guest")
     ctl=$CTL_DIR/$guest
-    ssh_cmd="ssh -p $port -S $ctl"
-    dest=$USER@localhost
 
-    echo "== cxl-$guest (localhost:$port)"
-    if ! ssh -p "$port" -o ConnectTimeout=5 -M -S "$ctl" -fN "$dest"; then
+    # The cxl-<guest> alias from ~/.ssh/config, if it points at this port
+    if [[ $(ssh -G "cxl-$guest" 2>/dev/null | awk '$1 == "port" { print $2 }') == "$port" ]]; then
+        dest=cxl-$guest
+        ssh_cmd="ssh -S $ctl"
+    else
+        dest=$USER@localhost
+        ssh_cmd="ssh -p $port -S $ctl"
+    fi
+
+    echo "== cxl-$guest ($dest, port $port)"
+    if ! $ssh_cmd -o ConnectTimeout=5 -M -fN "$dest"; then
         echo "Cannot ssh to cxl-$guest on localhost:$port; check that the VM" \
              "is running (scripts/host/start-$guest.sh) and your login works." >&2
         return 1
