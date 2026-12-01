@@ -125,13 +125,11 @@ if [[ $ARCH == "riscv" ]]; then
   QEMU_ARGS+=(-device virtio-rng-pci,bus=pcie.0)
 fi
 
-if [[ $ARCH == "x86" ]]; then
-  # Private L2 link to the host VM, used by the OpenSHMEM launcher
-  QEMU_ARGS+=(
-    -device virtio-net-pci,netdev=net1,mac=$NET_MAC,bus=pcie.0
-    -netdev stream,id=net1,server=off,reconnect=1,addr.type=unix,addr.path=$NET_SOCKET_PATH
-  )
-fi
+# Private L2 link to the host VM, used by the OpenSHMEM launcher
+QEMU_ARGS+=(
+  -device virtio-net-pci,netdev=net1,mac=$NET_MAC,bus=pcie.0
+  -netdev stream,id=net1,server=off,reconnect=1,addr.type=unix,addr.path=$NET_SOCKET_PATH
+)
 
 if [[ $ARCH == "riscv" && $UEFI == true ]]; then
   QEMU_ARGS+=(
