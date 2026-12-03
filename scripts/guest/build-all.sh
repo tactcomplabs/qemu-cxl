@@ -11,12 +11,12 @@
 # Usage: ./build-all.sh [--ucx=<dir>] [--osss=<dir>] [--src=<dir>]
 #                       [--classes=<S,W,...>] [--nprocs=<n>]
 #                       [--cxl-test=<file>] [--debug]
-#   --ucx        UCX install prefix (default: $HOME/ucx/install-release)
+#   --ucx        UCX install prefix (default: $HOME/ucx/install)
 #   --osss       OSSS (and prereqs) install prefix (default: $HOME/.local)
 #   --src        copy of the openshmem-npbs submodule
 #                (default: $HOME/openshmem-npbs)
 #   --classes    comma-separated NPB problem classes (default: S)
-#   --nprocs     PE count to build NPB for (default: 4). IS and MG need a
+#   --nprocs     PE count to build NPB for (default: 4). IS, MG and CG need a
 #                power of two, BT and SP a perfect square; each is skipped
 #                otherwise. EP runs on any count.
 #   --cxl-test   also build this shmem_cxl_rma.c (from tests/shmem/)
@@ -27,12 +27,13 @@
 # setup-shmem-net.sh (see README).
 
 set -e
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/guest-env.sh"
 
-# Default install locations and parameters
-SCRIPT_DIR=$HOME/guest               # where guest scripts were copied from host
-UCX_PREFIX=$HOME/ucx/install-release # ucx install dir
-OSSS_PREFIX=$HOME/.local             # osss-ucx install dir
-NPB_SRC=$HOME/openshmem-npbs         # where the submodule was copied from host
+# Default install locations (guest-env.sh) and parameters
+UCX_PREFIX=$GUEST_UCX_PREFIX
+OSSS_PREFIX=$GUEST_OSSS_PREFIX
+NPB_SRC=$GUEST_NPB_SRC
 NPB_CLASSES=S
 NPB_PROCS=4
 CXL_TEST=

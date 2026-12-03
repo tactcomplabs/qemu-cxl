@@ -85,7 +85,8 @@ running on the custom kernel, copy them in from the host (the script can be run 
 ./scripts/host/sync-guests.sh [--host-only|--device-only]
 ```
 This lands them in `~/guest`, `~/openshmem-npbs`, and `~/shmem_cxl_rma.c` on each guest, and initializes the NPB submodule
-first if needed. It asks for each guest's password once and doesn't need `~/.ssh/config`. Re-run it whenever you edit any of
+first if needed. It uses the `cxl-host`/`cxl-device` entries from `~/.ssh/config` (and their key) if you added them above;
+otherwise it asks for each guest's password once. Re-run it whenever you edit any of
 these files. Files built inside the guests are left alone.
 
 
@@ -135,18 +136,16 @@ newgrp cxl
 git clone git@github.com:tactcomplabs/ucx-cxl.git ucx
 ./guest/build-openucx.sh [--prefix=<prefix_dir>] [--debug]
 ```
-Once OpenUCX is built, bear in mind the prefix it was installed to since you will need it for the following steps. It 
-is recommended not to install OpenUCX and OpenSHMEM (and its prerequisites) to the same directory, as it can cause
-some `PATH` issues later. If `build-osss.sh` is used with the `--prefix` switch, it should be given a prefix distinct from 
-the one OpenUCX is installed to. Run:
+The guest scripts share default install locations, set in `scripts/guest/guest-env.sh`: OpenUCX goes to
+`$HOME/ucx/install` (same for `--debug` builds), and OSSS OpenSHMEM and its prerequisites go together to `$HOME/.local`.
+With the defaults, no `--prefix`/`--ucx` options are needed anywhere. If you override a prefix, pass the same one to
+every subsequent script (`build-osss.sh --ucx`, `build-npb.sh --prefix`, `run-shmem.sh --prefix/--ucx`), and keep OpenUCX
+and OpenSHMEM in separate prefixes. Run:
 ```bash
 ./guest/build-osss.sh [--prefix=<prefix_dir>] [--debug] [--ucx=<ucx_dir>]
 ```
 
-This will build and install OSSS OpenSHMEM and its prerequisites (PMIX, Open MPI).
-It is necessary to supply the `--ucx=<ucx_dir>` 
-unless you have installed `ucx` to `$HOME/ucx/install-debug`. If no prefix is supplied, the script will install 
-OpenSHMEM and its prerequisites to `install` directories within each repository.
+This will build and install OSSS OpenSHMEM and its prerequisites (PMIx, Open MPI), all to the one prefix.
 
 Finally, run `setup-shmem-net.sh` (mentioned above) on each VM to setup the ssh connection. 
 
@@ -159,7 +158,7 @@ The NPB submodule must be built on both guest VMs. `sync-guests.sh` copies it in
 ```
 Example invocation to run IS: 
 ```bash
-./run-shmem.sh --np=4 --prefix=~/.local --ucx=~/ucx/install-debug ~/openshmem-npbs/C/bin/is.S.4
+./run-shmem.sh --np=4 ~/openshmem-npbs/C/bin/is.S.4
 ```
 
 ### Userspace Unit Testing
