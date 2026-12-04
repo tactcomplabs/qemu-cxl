@@ -152,11 +152,16 @@ Finally, run `setup-shmem-net.sh` (mentioned above) on each VM to setup the ssh 
 ### Running the NAS Parallel Benchmarks
 The NAS Parallel Benchmarks are based off the OSSS OpenSHMEM implementation, found [here](https://github.com/openshmem-org/openshmem-npbs.git). The attached submodule implements the missing upstream
 benchmarks (CG, FT, LU, and DT), as well as some minor patches to silence compiler warnings.
-The NPB submodule must be built on both guest VMs. `sync-guests.sh` copies it into both guests. Now that UCX, OpenSHMEM, and the NAS Parallel Benchmarks are built, they can be executed with the following:
+The NPB submodule must be built on both guest VMs. `sync-guests.sh` copies it into both guests. Execute the entire suite with 
+```bash
+./scripts/run-all.sh [--np=<n>] [--class=<c>]
+```
+The above invocation assumes the default install and prefix directories, so pass `--prefix, --ucx, --src`, et. al if needed. To run individual benchmarks, 
+use `run-shmem.sh`:
 ```bash
 ./guest/run-shmem.sh [--np=<n>] [--prefix=<dir>] [--ucx=<dir>] <program> [args...]
 ```
-Example invocation to run IS: 
+(e.g. to run IS): 
 ```bash
 ./run-shmem.sh --np=4 ~/openshmem-npbs/C/bin/is.S.4
 ```
