@@ -159,11 +159,11 @@ The NPB submodule must be built on both guest VMs. `sync-guests.sh` copies it in
 The above invocation assumes the default install and prefix directories, so pass `--prefix, --ucx, --src`, et. al if needed. To run individual benchmarks, 
 use `run-shmem.sh`:
 ```bash
-./guest/run-shmem.sh [--np=<n>] [--prefix=<dir>] [--ucx=<dir>] <program> [args...]
+./scripts/run-shmem.sh [--np=<n>] [--prefix=<dir>] [--ucx=<dir>] <program> [args...]
 ```
 (e.g. to run IS): 
 ```bash
-./run-shmem.sh --np=4 ~/openshmem-npbs/C/bin/is.S.4
+./scripts/run-shmem.sh --np=4 ~/openshmem-npbs/C/bin/is.S.4
 ```
 
 ### Userspace Unit Testing
