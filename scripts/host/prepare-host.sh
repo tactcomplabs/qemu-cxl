@@ -1,7 +1,7 @@
 #!/bin/bash
-# Configure and build the qemu and kernel submodules; build guest images
+# Configure and build the qemu and kernel submodules; create images/ dir
 #
-# Usage: ./build-openucx.sh [--debug] [--riscv] [--nprocs=<n>]
+# Usage: ./prepare-host.sh [--debug] [--riscv] [--nprocs=<n>]
 #   --debug   configure qemu to enable debugging
 #   --riscv   configure and build for riscv guests; default build is x86
 #   --nprocs  number of procs used to build qemu and kernel; default is 4
