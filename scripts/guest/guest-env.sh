@@ -19,3 +19,6 @@ GUEST_OSSS_PREFIX=$HOME/.local
 
 # Where sync-guests.sh copies the openshmem-npbs submodule
 GUEST_NPB_SRC=$HOME/openshmem-npbs
+
+# Silence unused environment variable warning when running OpenUCX
+UCX_WARN_UNUSED_ENV_VARS=n
