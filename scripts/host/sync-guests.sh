@@ -79,7 +79,7 @@ sync_guest() {
         return 1
     fi
 
-    rsync -a "$REPO_ROOT/scripts/guest" "$dest:~" -e "$ssh_cmd"
+    rsync -a "$REPO_ROOT/scripts/guest/" "$dest:~/scripts" -e "$ssh_cmd"
     rsync -a --exclude .git "$NPB_SRC" "$dest:~" -e "$ssh_cmd"
     rsync -a "$SHMEM_TEST" "$dest:~" -e "$ssh_cmd"
 }
@@ -87,4 +87,4 @@ sync_guest() {
 for guest in "${GUESTS[@]}"; do
     sync_guest "$guest"
 done
-echo "Done. Next, in each guest: ./guest/build-all.sh (see README)"
+echo "Done. Next, in each guest: ./scripts/build-all.sh (see README)"

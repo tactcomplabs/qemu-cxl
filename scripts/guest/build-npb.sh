@@ -10,11 +10,13 @@
 #
 # Usage: ./build-npb.sh [--prefix=<dir>] [--src=<dir>] [--benchmarks=<list>]
 #                       [--classes=<S,W,...>] [--nprocs=<n>] [--cxl-test=<file>]
-#   --prefix      OSSS install prefix (default: oshcc on PATH, else
-#                 $HOME/osss-ucx/install)
+#   --prefix      OSSS install prefix (default: $HOME/.local, from
+#                 guest-env.sh). Its oshcc is used even if another one comes
+#                 first on PATH: the distro's /usr/bin/oshcc is Open MPI's,
+#                 which ignores OSH_CC and can't link Fortran.
 #   --src         copy of openshmem-npbs (default: $HOME/openshmem-npbs)
-#   --benchmarks  comma-separated (default: IS,EP,MG,BT,SP). CG, FT, LU and
-#                 DT are accepted once they are ported.
+#   --benchmarks  comma-separated (default: IS,EP,MG,BT,SP,CG,FT,LU,DT).
+#                 DT builds for class S only.
 #   --classes     comma-separated problem classes (default: S)
 #   --nprocs      PE count to build for (default: 4). IS, MG, CG, FT and LU
 #                 need a power of two, BT and SP a perfect square; each is
@@ -24,16 +26,17 @@
 # Binaries land in <src>/{C,Fortran}/bin/<bench>.<class>.<n> (DT: dt.<class>.x).
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env.sh"
 
-PREFIX=
-NPB_SRC=$HOME/openshmem-npbs
-BENCHMARKS=IS,EP,MG,BT,SP
+PREFIX=$GUEST_OSSS_PREFIX
+NPB_SRC=$GUEST_NPB_SRC
+BENCHMARKS=IS,EP,MG,BT,SP,CG,FT,LU,DT
 CLASSES=S
 NPROCS=4
 CXL_TEST=
 
 usage() {
-	sed -n '11,23p' "$0" | sed 's/^# \{0,1\}//' >&2
+	sed -n '11,26p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 1
 }
 
@@ -53,15 +56,11 @@ for arg in "$@"; do
 	esac
 done
 
-if [ -n "$PREFIX" ]; then
-	export PATH=$PREFIX/bin:$PATH
-elif ! command -v oshcc >/dev/null; then
-	export PATH=$HOME/osss-ucx/install/bin:$PATH
-fi
-if ! command -v oshcc >/dev/null; then
-	echo "oshcc not found; pass --prefix=<OSSS install prefix>" >&2
+if [ ! -x "$PREFIX/bin/oshcc" ]; then
+	echo "No oshcc in $PREFIX/bin; run build-osss.sh or pass --prefix" >&2
 	exit 1
 fi
+export PATH=$PREFIX/bin:$PATH
 if ! command -v gfortran >/dev/null; then
 	echo "gfortran not found (sudo apt install gfortran)" >&2
 	exit 1
@@ -124,7 +123,13 @@ for class in "${CLASS_LIST[@]}"; do
 	for bench in "${BENCH_LIST[@]}"; do
 		bench=$(echo "$bench" | tr '[:lower:]' '[:upper:]')
 		case "$bench" in
-		IS | DT) lang=C ;;
+		IS) lang=C ;;
+        DT) lang=C 
+            if [[ "$class" != "S" ]]; then
+                log "Skipping DT class $class: DT only supports class S"
+                continue
+            fi
+        ;;
 		EP | MG | BT | SP | CG | FT | LU) lang=Fortran ;;
 		*)
 			echo "Unknown benchmark: $bench" >&2

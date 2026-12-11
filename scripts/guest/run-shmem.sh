@@ -7,8 +7,10 @@
 #   --np      total PEs (default: 4); PEs 0..ceil(n/2)-1 run on cxl-host and
 #             the rest on cxl-device. At most UCX_CXL_SLOTS (default 4) per
 #             guest.
-#   --prefix  OSSS/Open MPI install prefix (default: $HOME/osss-ucx)
-#   --ucx     UCX install prefix (default: $HOME/ucx/install)
+#   --prefix  OSSS/Open MPI install prefix (default: $HOME/.local, from
+#             guest-env.sh)
+#   --ucx     UCX install prefix (default: $HOME/ucx/install, from
+#             guest-env.sh)
 # <program> must exist at the same absolute path on both guests.
 #
 # Any UCX_* or SHMEM_* variables set in the environment are passed to every
@@ -16,15 +18,16 @@
 #   UCX_PROTO_INFO=y ./run-shmem.sh ~/shmem_cxl_rma
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env.sh"
 
 NP=4
-PREFIX=$HOME/osss-ucx
-UCX_PREFIX=$HOME/ucx/install-release
+PREFIX=$GUEST_OSSS_PREFIX
+UCX_PREFIX=$GUEST_UCX_PREFIX
 SUBNET=192.168.100.0/24
 LINK_STATE=/sys/class/misc/cxl_accel0/device/link_state
 
 usage() {
-	sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+	sed -n '6,15p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 1
 }
 

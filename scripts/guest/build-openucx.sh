@@ -1,18 +1,20 @@
 #!/bin/bash
-# Configure and build OpenUCX out-of-tree in ucx/build.
+# Configure, build and install OpenUCX out-of-tree in ucx/build.
 #
 # Usage: ./build-openucx.sh [--prefix=<prefix_dir>] [--debug]
-#   --prefix  prefix dir for `make install` (if given, runs `make install`)
+#   --prefix  prefix dir for `make install` (default: $HOME/ucx/install, from
+#             guest-env.sh; a --debug build installs there too)
 #   --debug   configure with contrib/configure-devel and wrap make in `bear`
 #             to generate compile_commands.json
 
 set -e
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env.sh"
 START_DIR=$HOME
 UCX_DIR=$START_DIR/ucx
 BUILD_DIR=$UCX_DIR/build
 N_JOBS=4
 
-PREFIX=""
+PREFIX=$GUEST_UCX_PREFIX
 DEBUG=0
 
 usage() {
@@ -44,12 +46,9 @@ cd "$UCX_DIR" && ./autogen.sh
 
 # --enable-mt: OpenSHMEM's progress thread shares the UCP worker with the
 # PE's main thread, which needs UCX's thread-safe build
-CONFIGURE_ARGS=(--with-cxl --enable-mt)
-if [ -n "$PREFIX" ]; then
-  # configure rejects relative prefixes
-  mkdir -p "$PREFIX"
-  CONFIGURE_ARGS+=("--prefix=$(cd "$PREFIX" && pwd)")
-fi
+# configure rejects relative prefixes
+mkdir -p "$PREFIX"
+CONFIGURE_ARGS=(--with-cxl --enable-mt "--prefix=$(cd "$PREFIX" && pwd)")
 
 if [ "$DEBUG" -eq 1 ]; then
   CONFIGURE=$UCX_DIR/contrib/configure-devel
@@ -70,6 +69,4 @@ else
   make -j "$N_JOBS"
 fi
 
-if [ -n "$PREFIX" ]; then
-  make install
-fi
+make install
