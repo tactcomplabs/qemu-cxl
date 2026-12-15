@@ -83,11 +83,25 @@ DT is one binary per class (`dt.<class>.x`) for any PE count, but node *i* of
 the graph runs on PE *i*, so it needs at least as many PEs as the graph has
 nodes (spare PEs only participate in the final barrier). Class S needs 5 PEs for `BH`
 and `WH` and 12 for `SH`, so `SH` needs 6 PEs per guest:
-`UCX_CXL_SLOTS=6` (at most 8, `UCT_CXL_MAX_SLOTS`), which `run-shmem.sh`
+`UCX_CXL_SLOTS=6` (at most 16, `UCT_CXL_MAX_SLOTS`), which `run-shmem.sh`
 passes to both guests. With 6 slots of the 256 MB memdev, each slot's RMA region
-is about 42 MB, so the default `SHMEM_SYMMETRIC_SIZE=32M` still fits. Class W
-needs 11 (`BH`, `WH`) and 32 (`SH`) PEs, so only `BH`/`WH` run with 8 slots.
-Class A and up don't fit.
+is about 42 MB, so the default `SHMEM_SYMMETRIC_SIZE=32M` still fits. More slots
+need a bigger memdev: start both VMs with `--cxl-mem-size` (see the README), and
+UCX picks up the size from the driver. With the default heap:
+
+| DT runs | PEs | Slots per guest | Smallest `--cxl-mem-size` |
+|---|---|---|---|
+| Class S `SH` | 12 | 6 | 256M |
+| Class W `BH`, `WH` | 11 | 6 | 256M |
+| Class A `BH`, `WH` | 21 | 11 | 512M |
+| Class W `SH` | 32 | 16 | 1G (a 512M memdev leaves 31.7 MB per slot) |
+
+The sizes only account for the heap fitting: class W and A haven't been run. 11
+and 16 slots per guest were tested with class S `SH` on 22 and 32 PEs. More than
+8 PEs per guest oversubscribe its 8 vCPUs, so `run-shmem.sh` then turns off
+`mpiexec`'s core binding, and anything emulated over active messages gets very
+slow, as the target PE has to be scheduled to reply. Class A `SH` and class B and up need more
+than 16 slots per guest. `run-all.sh` skips the runs that don't fit.
 
 **LU's wavefront.** `blts` sweeps k upwards, and each PE waits for k-plane
 data from its north and west neighbours, computes, and sends south and east;
@@ -153,7 +167,7 @@ UCX environment variables
 | `UCX_TLS` | `cxl,posix,sysv,self` | Only cxl between guests (no TCP over the management link). No `cma`: it can't write into the memdev heap of a same-guest PE  |
 | `UCX_ALLOC_PRIO` | `md:cxl` | Put the symmetric heap in the memdev. UCX's default order tries `thp` first, which would land it in ordinary RAM and turn heap RMA into AM emulation too |
 | `SHMEM_PROGRESS_THREADS` | `0-<np-1>` | Emulated RMA/AMO is executed by the target PE, so every PE needs a thread polling the worker. `shmem_wait_until` doesn't progress the worker on x86. OSSS's `all` only starts a thread on node leaders, so the PEs are listed |
-| `SHMEM_SYMMETRIC_SIZE` | `32M` | Must fit a memdev slot's RMA region (~64 MB with 4 slots of the 256 MB memdev) |
+| `SHMEM_SYMMETRIC_SIZE` | `32M` | Must fit a memdev slot's RMA region: memdev size / `UCX_CXL_SLOTS`, less 264 KiB (~64 MB with 4 slots of the default 256 MB memdev) |
 
 ## Results
 

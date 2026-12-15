@@ -48,7 +48,7 @@ Paths are relative to the `qemu-cxl` repository root.
 ### 2.1 Memdev slots (several processes per guest)
 
 Each memdev is split into `UCX_CXL_SLOTS` equal slots (default 4, at most
-`UCT_CXL_MAX_SLOTS` = 8; both guests must agree). A process's MD owns one slot:
+`UCT_CXL_MAX_SLOTS` = 16; both guests must agree). A process's MD owns one slot:
 
 ```
 slot k: [k * slot_size, (k + 1) * slot_size),  slot_size = align_down(aperture / nslots, 64)
@@ -57,6 +57,17 @@ slot k: [k * slot_size, (k + 1) * slot_size),  slot_size = align_down(aperture /
   RMA    the rest of the slot; mem_alloc's free list covers only this range
 ```
 
+- **Aperture size.** `UCX_CXL_APERTURE_SIZE` defaults to `auto`: the smaller of
+  the sizes the driver reports for the two chardevs
+  (`/sys/class/misc/cxl_accel0/size` and `cxl_accel_local0/size`), so it tracks
+  `--cxl-mem-size`. The local one can be smaller, since QEMU clips BAR 5. A
+  driver without the attribute means 256 MiB, and a regular file counts as its
+  own size. More memory gives each slot a bigger RMA region; the number of
+  slots stays explicit, as it trades against that.
+- **Layout changes.** The control block and rings are sized by
+  `UCT_CXL_MAX_SLOTS` (264 KiB per slot), whatever `nslots` is. Change
+  `UCT_CXL_MAGIC` with it, or guests with different builds would misread each
+  other's rings while `nslots` and `slot_size` still match.
 - **Single writer per word still holds.** Peer slot `r` is the only writer of
   ring `r` in our slot. We are the only writer of `ack[our slot][*]` in the
   peer slot `r`'s control block. Each process polls only rings in its own

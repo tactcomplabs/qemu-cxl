@@ -42,9 +42,18 @@ DEVICE_NAME="cxl-accel"
 # This means we can't use our provided login credentials and will be locked out of the machine
 # Boot with QEMU's default bootloader/kernel for the first run, use custom kernel for the rest
 # Invoke with ./start-host.sh --first-run
+#
+# --cxl-mem-size=SIZE sets the size of the cxl-accel memdev (default 256M, or
+# $CXL_MEM_SIZE). Use the same size for both VMs; see cxl_mem_size_check in
+# vm-env.sh for the constraints. The guest driver reads it from the device.
 IS_FIRST_RUN=false
+CXL_MEM_SIZE=${CXL_MEM_SIZE:-$CXL_MEM_SIZE_DEFAULT}
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --cxl-mem-size=*)
+      CXL_MEM_SIZE=${1#*=}
+      shift
+      ;;
     --first-run)
       IS_FIRST_RUN=true
       shift
@@ -59,6 +68,7 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+cxl_mem_size_check "$CXL_MEM_SIZE" || exit 1
 
 # Colby's invocation (modified slightly for variables)
 if [[ $IS_FIRST_RUN == true ]]; then 
@@ -71,7 +81,7 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -drive id=disk0,file=$HOST_DISK_IMAGE,if=none \
   -device intel-iommu,intremap=on,caching-mode=on \
   -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
-  -object memory-backend-ram,id=cxl-mem0,size=256M \
+  -object memory-backend-ram,id=cxl-mem0,size=$CXL_MEM_SIZE \
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
@@ -96,7 +106,7 @@ else
   -drive id=disk0,file=$HOST_DISK_IMAGE,if=none \
   -device intel-iommu,intremap=on,caching-mode=on \
   -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0 \
-  -object memory-backend-ram,id=cxl-mem0,size=256M \
+  -object memory-backend-ram,id=cxl-mem0,size=$CXL_MEM_SIZE \
   -object memory-backend-ram,id=cxl-lsa0,size=1M \
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1 \
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2 \
