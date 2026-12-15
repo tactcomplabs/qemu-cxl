@@ -53,6 +53,7 @@ cd $REPO_ROOT
 
 if [ "$RISCV" -eq 1 ]; then
   git checkout riscv
+  git submodule update --recursive
 fi
 
 cd $QEMU_ROOT
