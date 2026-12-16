@@ -2,15 +2,11 @@
 
 set -e
 REPO_ROOT=$(git rev-parse --show-toplevel)
-source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
-
-# Uses kernel/build/x86/arch/x86/boot/bzImage if kernel/build exists, else the in-tree build
-kernel_select_arch x86
+# Sets QEMU_BIN, KERNEL_IMAGE and the disk names
+source "$(dirname "${BASH_SOURCE[0]}")/arch-env.sh"
 
 # File paths to images
-QEMU_BUILD_DIR=$REPO_ROOT/qemu/build
-QEMU_X86_64_BIN=$QEMU_BUILD_DIR/qemu-system-x86_64
-HOST_DISK_IMAGE=$REPO_ROOT/images/host-disk.qcow2
+HOST_DISK_IMAGE=$REPO_ROOT/images/$HOST_DISK
 IMAGE_FILE=$REPO_ROOT/images/host-cidata.iso
 N_CPUS=8
 
@@ -72,7 +68,7 @@ cxl_mem_size_check "$CXL_MEM_SIZE" || exit 1
 
 # Colby's invocation (modified slightly for variables)
 if [[ $IS_FIRST_RUN == true ]]; then 
-  $QEMU_X86_64_BIN \
+  $QEMU_BIN \
   -machine q35,cxl=on \
   -m 8G \
   -smp $N_CPUS \
@@ -95,7 +91,7 @@ if [[ $IS_FIRST_RUN == true ]]; then
   -device virtio-blk-pci,drive=cdrom0,bus=pcie.0 \
   -nographic
 else
-  $QEMU_X86_64_BIN \
+  $QEMU_BIN \
   -machine q35,cxl=on \
   -m 8G \
   -smp $N_CPUS \

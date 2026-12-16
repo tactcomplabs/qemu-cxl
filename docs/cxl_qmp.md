@@ -35,23 +35,19 @@ so ensure the original response is processed before calling this.
 `x-cxl-accel-verify`
 
 ## Prerequisites
-Make sure you have the latest changes on `main`. From the root of the `qemu`
-submodule, run:
+Build QEMU as described in the [README](../README.md) (`scripts/host/prepare-host.sh`). After changing
+its source, rebuild it from the root of this repository:
 ```bash
-git checkout main
-git pull
-cd build
-make -j 10
+make -C qemu/build -j 10
 ```
 You may get error messages about unused functions or variables in `cxl_type2.c`. If this halts the build,
-run `../configure --target-list=x86_64-softmmu --disable-werror` and retry the above block.
+run `./config.status --disable-werror` in `qemu/build` and retry the above block.
 
 ## Test Procedure
 1.) Launch the device and host VMs with the provided scripts:
 ```bash
-cd ../../scripts
-./start-host.sh --debug
-./start-device.sh --debug
+scripts/host/start-host.sh --debug
+scripts/host/start-device.sh --debug
 ```
 The `--debug` flag has two purposes. It opens a socket for QMP to communicate with the 
 device at `/tmp/cxl-accel-${USER}-(host|device)-qmp.sock`. It also opens a log file
@@ -127,8 +123,9 @@ just like with the read case.
 
 ## Build Integration
 This is effectively what the new `cxl-type2-read-write-test.c` test does. Integration
-with the existing `qtests` is already done. To execute the new tests, run the following
-from the QEMU build directory:
+with the existing `qtests` is already done. QEMU only builds these tests for its x86 target, whichever architecture
+the VMs use. If `qemu/build` doesn't have that target, configure a separate build directory with
+`--target-list=x86_64-softmmu`. To execute the new tests, run the following from the QEMU build directory:
 ```bash
 meson setup --reconfigure
 meson test qtest-x86_64/cxl-type2-read-write-test
