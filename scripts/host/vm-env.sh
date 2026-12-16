@@ -31,10 +31,12 @@ vm_ssh_port() {
 # Validate a cxl-accel memdev size (QEMU size syntax, M or G suffix).
 # - It must be a multiple of 256 MiB: the DVSEC range size registers, which the
 #   guest driver reads the size from, only carry bits 31:28 of the low half.
-# - It should be a power of two of at most 2 GiB: BAR 5 (the local view,
-#   /dev/cxl_accel_local0) is a 32-bit, power-of-two BAR, so QEMU clips it and
-#   the guest can't map the whole memdev locally. Warn only, since the peer
-#   window itself still works.
+# - It must be at most 512 MiB: BAR 5 (the local view, /dev/cxl_accel_local0)
+#   is a 32-bit BAR, so SeaBIOS must place it below 4 GiB. With the 8G guests
+#   the launch scripts use, only about 748 MiB of that space is left for PCI
+#   (0xc0000000-0xfec00000), so a 1G BAR makes SeaBIOS fail with "PCI: out of
+#   32bit address space" and the VM hangs before the kernel starts.
+#   That leaves 256M and 512M, both powers of two, which BAR 5 requires.
 cxl_mem_size_check() {
     local size=$1 mib
     case $size in
@@ -59,9 +61,11 @@ cxl_mem_size_check() {
              "memory window (cxl-fmw.0.size in the launch scripts)" >&2
         return 1
     fi
-    if ((mib > 2048 || (mib & (mib - 1)) != 0)); then
-        echo "warning: cxl memdev size '$size' is not a power of two <= 2G;" \
-             "BAR 5 (/dev/cxl_accel_local0) will be clipped by QEMU" >&2
-        sleep 4 # Give user time to read warning
+    # Larger sizes make BAR 5 not fit the guest's 32-bit PCI window
+    if ((mib > 512)); then
+        echo "cxl_mem_size_check: '$size' is over the 512M maximum: BAR 5" \
+             "(32-bit) would not fit the guest's PCI address space and the" \
+             "VM would hang in SeaBIOS" >&2
+        return 1
     fi
 }

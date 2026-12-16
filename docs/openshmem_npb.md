@@ -94,7 +94,6 @@ UCX picks up the size from the driver. With the default heap:
 | Class S `SH` | 12 | 6 | 256M |
 | Class W `BH`, `WH` | 11 | 6 | 256M |
 | Class A `BH`, `WH` | 21 | 11 | 512M |
-| Class W `SH` | 32 | 16 | 1G (a 512M memdev leaves 31.7 MB per slot) |
 
 The sizes only account for the heap fitting: class W and A haven't been run. 11
 and 16 slots per guest were tested with class S `SH` on 22 and 32 PEs. More than
