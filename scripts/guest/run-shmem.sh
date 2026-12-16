@@ -96,8 +96,14 @@ for var in $(compgen -e | grep -E '^(UCX|SHMEM)_'); do
 	ENV_ARGS+=(-x "$var")
 done
 
+# mpiexec pins each PE to a core, and refuses to start more PEs than cores
+BIND_ARGS=()
+if [ "$HOST_PES" -gt "$(nproc)" ]; then
+	BIND_ARGS=(--bind-to none)
+fi
+
 set -x
-time mpiexec --prefix "$PREFIX" \
+time mpiexec --prefix "$PREFIX" "${BIND_ARGS[@]}" \
 	--host "cxl-host:$HOST_PES,cxl-device:$DEVICE_PES" -np "$NP" \
 	--prtemca oob_tcp_if_include "$SUBNET" \
 	"${ENV_ARGS[@]}" "$PROGRAM" "$@"

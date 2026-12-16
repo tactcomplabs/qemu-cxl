@@ -23,7 +23,10 @@
   backend's `MemoryRegion`, so it doesn't collide with the CFMW window that routes to the peer).
   A 32-bit BAR is used because BAR 5 has no room for a 64-bit pair (BAR 6 is the ROM slot). The
   size is clipped to at most 2 GiB and rounded down to a power of two, with a warning if that
-  differs from the backend size. Rejected peer accesses are traced by `cxl_accel_dpa_reject`
+  differs from the backend size. In practice the memdev is limited to 512 MiB: SeaBIOS must place
+  the BAR below 4 GiB, and with 8G guests only about 748 MiB of that is left for PCI, so a 1 GiB
+  BAR fails with "PCI: out of 32bit address space" and the VM hangs before the kernel starts.
+  `cxl_mem_size_check` in `scripts/host/vm-env.sh` rejects larger sizes. Rejected peer accesses are traced by `cxl_accel_dpa_reject`
   (`no-backend`/`oob`/`straddle`).
 - **The transport is implemented:** Unix `SOCK_STREAM`, host = server, device = client, with a
   dedicated IOThread per device. Framing, tagging, concurrent outstanding requests, peer

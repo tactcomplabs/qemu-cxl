@@ -23,7 +23,8 @@
 #
 # DT has one binary per class for any PE count, but needs one PE per node of
 # its graph, so it runs the BH, WH and SH graphs as three rows, each with
-# max(--np, nodes) PEs and as many UCX_CXL_SLOTS as that needs (at most 8).
+# max(--np, nodes) PEs and as many UCX_CXL_SLOTS as that needs (at most 16).
+# More slots need a bigger memdev (start-*.sh --cxl-mem-size) to fit the heap.
 # Exit status is nonzero if any run FAILED.
 
 set -uo pipefail
@@ -36,7 +37,8 @@ BENCHMARKS=IS,EP,MG,BT,SP,CG,FT,LU,DT
 NPB_SRC=$GUEST_NPB_SRC
 LOGS=
 PASSTHRU=()
-MAX_SLOTS=8 # UCT_CXL_MAX_SLOTS
+MAX_SLOTS=16 # UCT_CXL_MAX_SLOTS
+SLOT_OVERHEAD=270400 # UCT_CXL_RMA_OFFSET: bytes of a slot that aren't RMA region
 
 usage() {
 	sed -n '6,16p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -93,6 +95,25 @@ dt_nodes() { # <class> <BH|WH|SH>
 	B/BH | B/WH) echo 43 ;;
 	B/SH) echo 192 ;;
 	esac
+}
+
+to_bytes() { # <size in UCX or SHMEM syntax, e.g. 32M or 1gb>
+	local s=${1^^}
+	numfmt --from=iec "${s%B}" 2>/dev/null
+}
+
+# Does the symmetric heap fit the RMA region of a slot, with this many slots?
+# Same memdev size as UCX uses: configured, else from the driver, else 256M.
+heap_fits() { # <slots>
+	local mem=${UCX_CXL_APERTURE_SIZE:-auto} heap
+	if [ "${mem,,}" = auto ]; then
+		mem=$(cat /sys/class/misc/cxl_accel_local0/size 2>/dev/null ||
+			echo 256M)
+	fi
+	# Leave sizes we can't parse for UCX and OSSS to judge
+	mem=$(to_bytes "$mem") || return 0
+	heap=$(to_bytes "${SHMEM_SYMMETRIC_SIZE:-32M}") || return 0
+	[ "$heap" -le $((mem / $1 - SLOT_OVERHEAD)) ]
 }
 
 NAMES=()
@@ -159,6 +180,10 @@ for b in "${BENCH_LIST[@]}"; do
 			slots=$(((np + 1) / 2))
 			if [ "$slots" -gt "$MAX_SLOTS" ]; then
 				record "DT-$g" SKIPPED - "needs $np PEs, over $MAX_SLOTS slots per guest"
+				continue
+			fi
+			if ! heap_fits "$slots"; then
+				record "DT-$g" SKIPPED - "heap doesn't fit 1/$slots of the memdev; use a bigger --cxl-mem-size"
 				continue
 			fi
 			run_one "DT-$g" "$NPB_SRC/C/bin/dt.$CLASS.x" "$np" "$slots" "$g"

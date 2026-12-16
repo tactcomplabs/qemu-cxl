@@ -60,6 +60,19 @@ bootloader for the very first invocation to get the user profile set up:
 The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
 of device and host VM should omit the `--first-run` flag.
 
+### Sizing the CXL device memory
+Each VM's `cxl-accel` device is backed by 256 MiB of host RAM by default. The UCX transport splits this memory into one slot per
+process, so a larger size leaves more room when running more processes per guest. Set it with `--cxl-mem-size` (or the
+`CXL_MEM_SIZE` environment variable), and give both VMs the same size:
+```bash
+./start-device.sh --cxl-mem-size=512M
+./start-host.sh --cxl-mem-size=512M
+```
+The size must be a multiple of 256M and at most 512M, so the only choices are 256M and 512M. Larger sizes are rejected: the local
+memory is exposed through a 32-bit BAR (`/dev/cxl_accel_local0`), and SeaBIOS cannot fit a 1G one into the guest's 32-bit PCI
+address space, so the VM would hang before the kernel starts. The guest driver reads the size from the device, so it needs
+no changes. Each VM takes this memory from the physical host in addition to its 8G of guest RAM.
+
 ### Accessing the guests over ssh
 Each VM forwards a host-side port to its sshd. The ports are derived from your UID, as to prevent port collisions from concurrent users on a shared machine. To print yours:
 ```bash
