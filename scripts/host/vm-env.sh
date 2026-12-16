@@ -62,5 +62,6 @@ cxl_mem_size_check() {
     if ((mib > 2048 || (mib & (mib - 1)) != 0)); then
         echo "warning: cxl memdev size '$size' is not a power of two <= 2G;" \
              "BAR 5 (/dev/cxl_accel_local0) will be clipped by QEMU" >&2
+        sleep 4 # Give user time to read warning
     fi
 }
