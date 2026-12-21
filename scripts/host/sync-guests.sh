@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copy the guest-side inputs from this repo into the running guests' home
-# directories: scripts/guest (to ~/guest), the openshmem-npbs submodule (to
+# directories: scripts/guest (to ~/scripts), the openshmem-npbs submodule (to
 # ~/openshmem-npbs) and tests/shmem/shmem_cxl_rma.c (to ~). Safe to re-run
 # after editing any of them; files built in the guests are left alone.
 #

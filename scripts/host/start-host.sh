@@ -1,13 +1,9 @@
 #!/bin/bash
 set -e
 REPO_ROOT=$(git rev-parse --show-toplevel)
-source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/arch-env.sh"
 
-# File paths to images
-QEMU_BUILD_DIR=$REPO_ROOT/qemu/build
-QEMU_RISCV64_BIN=$QEMU_BUILD_DIR/qemu-system-riscv64
-
-HOST_DISK_IMAGE_RISCV=$REPO_ROOT/images/host-disk-riscv.qcow2
+HOST_DISK_IMAGE=$REPO_ROOT/images/$HOST_DISK
 
 IMAGE_FILE=$REPO_ROOT/images/host-cidata.iso
 N_CPUS=8
@@ -49,12 +45,6 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
-
-QEMU_BIN=$QEMU_RISCV64_BIN
-HOST_DISK_IMAGE=$HOST_DISK_IMAGE_RISCV
-
-# Resolves KERNEL_IMAGE for this arch (in-tree or kernel/build/rv64)
-kernel_select_arch riscv
 
 QEMU_ARGS=(-m 8G -smp $N_CPUS)
 

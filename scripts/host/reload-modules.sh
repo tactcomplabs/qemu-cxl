@@ -8,12 +8,10 @@
 set -e
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
-source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
-
-kernel_select_arch riscv
-kernel_require_built
-
+source "$(dirname "${BASH_SOURCE[0]}")/arch-env.sh"
 DISK_SUFFIX="-riscv"
+
+kernel_require_built
 
 reload-modules() {
   local machine=$1
