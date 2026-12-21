@@ -33,7 +33,7 @@ QEMU_CONFIGURE_ARGS=(--target-list=riscv64-softmmu)
 KERNEL_SRC=$REPO_ROOT/kernel
 KERNEL_BUILD_DIR=$KERNEL_SRC/build/rv64
 KERNEL_IMAGE=$KERNEL_BUILD_DIR/arch/x86/boot/Image
-KERNEL_CONFIG_ARGS=(ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- cxl_riscv_defconfig)
+KERNEL_CONFIG=cxl_riscv_defconfig
 KERNEL_MAKE_ARGS=(O="$KERNEL_BUILD_DIR" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-)
 KERNEL_TARGETS=(Image modules)
 
@@ -46,32 +46,10 @@ DEVICE_DISK=device-disk-riscv.qcow2
 
 # Create or refresh $KERNEL_BUILD_DIR/.config.
 #
-# The config is not tracked, but is produced in the source tree and kbuild
-# refuses out-of-tree builds while that file exists so it is moved to the build
-# directory. An existing config in the build directory is kept; delete it to
-# start from the tracked one again.
 kernel_configure() {
-  local tracked=$KERNEL_SRC/.config
-  local config=$KERNEL_BUILD_DIR/.config
   mkdir -p "$KERNEL_BUILD_DIR" || return 1
 
-  mkdir -p "$KERNEL_BUILD_DIR" || return 1
-  if [[ -f $config ]]; then
-    echo "Keeping existing kernel config $config"
-    if [[ -f $tracked ]] && ! git -C "$KERNEL_SRC" diff --quiet HEAD -- .config; then
-      echo "kernel/.config has local changes, and kbuild needs it gone." \
-        "Move it to $config, or discard it, then rerun." >&2
-      return 1
-    fi
-  elif [[ -f $tracked ]]; then
-    cp "$tracked" "$config" || return 1
-  else
-    git -C "$KERNEL_SRC" show HEAD:.config >"$config.tmp" || return 1
-    mv "$config.tmp" "$config" || return 1
-  fi
-  rm -f "$tracked"
-
-  make -C "$KERNEL_SRC" "${KERNEL_CONFIG_ARGS[@]}"
+  make -C "$KERNEL_SRC" "${KERNEL_MAKE_ARGS[@]}" "$KERNEL_CONFIG"
 }
 
 # Fail if the kernel has not been built
