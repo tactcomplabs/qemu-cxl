@@ -17,7 +17,7 @@ HOST_PACKAGES=(
   libglib2.0-dev libpixman-1-dev libslirp-dev
   flex bison bc libssl-dev libelf-dev cpio rsync kmod dwarves zstd
   cloud-image-utils cloud-guest-utils e2fsprogs wget
-  gcc-riscv64-linux-gnu xz-utils qemu-utils libfdt-dev
+  gcc-riscv64-linux-gnu xz-utils qemu-utils libfdt-dev python3-setuptools
 )
 
 # QEMU
