@@ -33,8 +33,13 @@ DEVICE_NAME="cxl-accel"
 EDK2_CODE=${EDK2_CODE:-$HOME/fw/ext/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd}
 EDK2_VARS=${EDK2_VARS:-$HOME/fw/vars-host.fd}
 
+CXL_MEM_SIZE=${CXL_MEM_SIZE:-$CXL_MEM_SIZE_DEFAULT}
 while [[ $# -gt 0 ]]; do
   case "$1" in
+  --cxl-mem-size=*)
+    CXL_MEM_SIZE=${1#*=}
+    shift
+    ;;
   --debug)
     DEVICE_NAME="cxl-accel-test"
     shift
@@ -45,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
+cxl_mem_size_check "$CXL_MEM_SIZE" || exit 1
 
 QEMU_ARGS=(-m 8G -smp $N_CPUS)
 
@@ -59,7 +65,7 @@ QEMU_ARGS+=(
 
 QEMU_ARGS+=(
   -device virtio-blk-pci,drive=disk0,bootindex=1,bus=pcie.0
-  -object memory-backend-ram,id=cxl-mem0,size=256M
+  -object memory-backend-ram,id=cxl-mem0,size=$CXL_MEM_SIZE
   -object memory-backend-ram,id=cxl-lsa0,size=1M
   -device pxb-cxl,bus_nr=52,bus=pcie.0,id=cxl.1
   -device cxl-rp,port=0,bus=cxl.1,id=root_port0,chassis=0,slot=2
