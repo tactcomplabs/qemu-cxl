@@ -34,17 +34,14 @@ scripts/host/build-images.sh
 ```
 You will need `sudo` privileges to mount the disk. Running it again replaces the VM disks, clobbering anything stored on them.
 
-### Set up default user profiles with cloud config
-The previous script creates two cloud config files- `host-cidata.iso` and `device-cidata.iso`. Upon booting the VM, these files 
-are received by `cloud-init`, which then sets up the default user account. Curiously, `cloud-init` fails to initialize before
-the login prompt when booting with the custom kernel, locking us out of the machine. As a workaround, use the default kernel and
-bootloader for the very first invocation to get the user profile set up. Each VM takes over its terminal, so use one terminal per VM:
+### Launching the guest VMs
+The previous script creates two cloud config files- `images/host-cidata.iso` and `images/device-cidata.iso`. Upon booting the VM, these files 
+are received by `cloud-init`, which then sets up the default user account. Launch the host and guest with:
 ```bash
-scripts/host/start-device.sh --first-run
-scripts/host/start-host.sh --first-run
+scripts/host/start-device.sh
+scripts/host/start-host.sh
 ```
-The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`. Any subsequent boots
-of device and host VM should omit the `--first-run` flag.
+The default username is the same as the host (i.e. the result of `echo $USER`), and the password is `password`.
 
 ### Accessing the guests over ssh
 Each VM forwards a host-side port to its sshd. The ports are derived from your UID, as to prevent port collisions from concurrent users on a shared machine. To print yours:

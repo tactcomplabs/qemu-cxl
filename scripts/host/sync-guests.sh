@@ -4,8 +4,8 @@
 # ~/openshmem-npbs) and tests/shmem/shmem_cxl_rma.c (to ~). Safe to re-run
 # after editing any of them; files built in the guests are left alone.
 #
-# Both VMs must be running on the custom kernel, with the user account already
-# created by a --first-run boot. Guests are reached through the per-user
+# Both VMs must be running on the custom kernel (the user account is created by
+# cloud-init on their first boot). Guests are reached through the per-user
 # ssh-forward ports from vm-env.sh. If ~/.ssh/config has the cxl-host and
 # cxl-device entries from README.md, they are used, so their IdentityFile
 # applies; otherwise $USER@localhost is used and each password is asked once.
