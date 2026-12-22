@@ -2,8 +2,7 @@
 set -eou pipefail
 
 # Usage: ./build-images.sh
-#   Modules are installed from kernel/build/rv64 if kernel/build exists,
-#   otherwise from the in-tree kernel build.
+#   Installs the kernel Image and modules from $KERNEL_BUILD_DIR (see arch-env.sh).
 
 find_free_nbd() {
   local d
@@ -199,41 +198,35 @@ setup_riscv_firmware() {
 check_prerequisites() {
   if ! command -v cloud-localds &>/dev/null; then
     echo "Missing cloud-localds package: install with sudo apt install cloud-localds"
-    exit
+    exit 1
   fi
   if ! command -v qemu-img &>/dev/null; then
     echo "Missing qemu-img, is QEMU built and on your \$PATH?"
-    exit
+    exit 1
   fi
 
   if ! command -v xz &>/dev/null; then
     echo "Missing xz: install with sudo apt install xz-utils"
-    exit
+    exit 1
   fi
 
-  if ! command -v ${RISCV_CROSS_COMPILE}gcc &>/dev/null; then
-    echo "Missing ${RISCV_CROSS_COMPILE}gcc: install with sudo apt install gcc-riscv64-linux-gnu"
-    exit
+  if ! command -v ${CROSS_COMPILE}gcc &>/dev/null; then
+    echo "Missing ${CROSS_COMPILE}gcc: install with sudo apt install gcc-riscv64-linux-gnu"
+    exit 1
   fi
 }
 
-REPO_ROOT=$(git rev-parse --show-toplevel)
-source "$(dirname "${BASH_SOURCE[0]}")/kernel-env.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/arch-env.sh"
 IMAGE_DIR=${REPO_ROOT}/images
 
-kernel_select_arch riscv
 kernel_require_built
 
 mkdir -p ${IMAGE_DIR}
 cd ${IMAGE_DIR}
 check_prerequisites
 
-OS_IMG="ubuntu-24.04.5-preinstalled-server-riscv64.img"
-OS_IMG_FORMAT="raw"
-download_ubuntu_img_riscv ${OS_IMG} "https://cdimage.ubuntu.com/releases/24.04/release/${OS_IMG}.xz"
+download_ubuntu_img_riscv "${OS_IMG}" "${OS_IMG_URL}"
 setup_riscv_firmware
-DEVICE_DISK="device-disk-riscv.qcow2"
-HOST_DISK="host-disk-riscv.qcow2"
 
 resize_img_and_download_modules ${DEVICE_DISK} ${OS_IMG} ${OS_IMG_FORMAT} "/mnt/guest" cxl-device
 resize_img_and_download_modules ${HOST_DISK} ${OS_IMG} ${OS_IMG_FORMAT} "/mnt/guest" cxl-host

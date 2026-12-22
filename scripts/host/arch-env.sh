@@ -30,11 +30,12 @@ QEMU_NBD=$QEMU_BUILD_DIR/qemu-nbd
 QEMU_CONFIGURE_ARGS=(--target-list=riscv64-softmmu)
 
 # Kernel. Use as: make -C "$KERNEL_SRC" "${KERNEL_MAKE_ARGS[@]}" <target>
+CROSS_COMPILE=riscv64-linux-gnu-
 KERNEL_SRC=$REPO_ROOT/kernel
 KERNEL_BUILD_DIR=$KERNEL_SRC/build/rv64
-KERNEL_IMAGE=$KERNEL_BUILD_DIR/arch/x86/boot/Image
+KERNEL_IMAGE=$KERNEL_BUILD_DIR/arch/riscv/boot/Image
 KERNEL_CONFIG=cxl_riscv_defconfig
-KERNEL_MAKE_ARGS=(O="$KERNEL_BUILD_DIR" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu-)
+KERNEL_MAKE_ARGS=(O="$KERNEL_BUILD_DIR" ARCH=riscv CROSS_COMPILE=$CROSS_COMPILE)
 KERNEL_TARGETS=(Image modules)
 
 # Guest images, under images/
