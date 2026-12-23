@@ -145,16 +145,8 @@ In addition to userspace testing, the QEMU emulated CXL Type 2 device can be tes
 
 ### Sizing the CXL device memory
 Each VM's `cxl-accel` device is backed by 256 MiB of host RAM by default. The UCX transport splits this memory into one slot per
-process, so a larger size leaves more room when running more processes per guest. Set it with `--cxl-mem-size` (or the
-`CXL_MEM_SIZE` environment variable), and give both VMs the same size:
-```bash
-./start-device.sh --cxl-mem-size=512M
-./start-host.sh --cxl-mem-size=512M
-```
-The size must be a multiple of 256M and at most 512M, so the only choices are 256M and 512M. Larger sizes are rejected: the local
-memory is exposed through a 32-bit BAR (`/dev/cxl_accel_local0`), and SeaBIOS cannot fit a 1G one into the guest's 32-bit PCI
-address space, so the VM would hang before the kernel starts. The guest driver reads the size from the device, so it needs
-no changes. Each VM takes this memory from the physical host in addition to its 8G of guest RAM.
+process, so a larger size leaves more room when running more processes per guest. On `x86` this can be controlled with a switch 
+in the `start-<host|device>.sh` scripts but for `riscv`, only 256MiB of backing store is currently supported. 
 
 ### Step-by-Step Guest-side Building
 If for some reason the above `build-all.sh` flow is infeasible, we provide a more detailed set of instructions below.
