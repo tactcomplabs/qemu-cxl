@@ -29,13 +29,12 @@ LOG_PATH="/tmp/cxl-device-${USER}.log"
 DEVICE_NAME="cxl-accel"
 EDK2_CODE=${EDK2_CODE:-$HOME/fw/ext/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd}
 EDK2_VARS=${EDK2_VARS:-$HOME/fw/vars-device.fd}
-CXL_MEM_SIZE=${CXL_MEM_SIZE:-$CXL_MEM_SIZE_DEFAULT}
+# Fixed at the default on RISC-V. main's --cxl-mem-size is not supported here:
+# at 512M the cxl-accel BAR 5 does not fit the CXL host bridge's PCI window and
+# the guest driver's probe fails (-22). See vm-env.sh for the x86 limits.
+CXL_MEM_SIZE=$CXL_MEM_SIZE_DEFAULT
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --cxl-mem-size=*)
-    CXL_MEM_SIZE=${1#*=}
-    shift
-    ;;
   --debug)
     DEVICE_NAME="cxl-accel-test"
     shift
@@ -46,7 +45,6 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
-cxl_mem_size_check "$CXL_MEM_SIZE" || exit 1
 
 QEMU_ARGS=(-m 8G -smp $N_CPUS)
 
